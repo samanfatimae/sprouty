@@ -1,0 +1,22 @@
+appId: com.sprouty.game
+productName: Sprouty
+directories:
+  output: release
+  buildResources: electron
+# dist/ already contains the bundled game, so no node_modules are needed at run time
+files:
+  - dist/**
+  - electron/main.js
+  - package.json
+  - '!node_modules/**'
+electronLanguages: en-US
+publish: null
+win:
+  icon: electron/icon.png
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Sprouty-Setup-${version}.${ext}

@@ -3,15 +3,24 @@
   "version": "1.0.0",
   "description": "Sprouty — A colourful 2D adventure, exploration, and farming game built with Phaser 3 and Vite.",
   "type": "module",
+  "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "desktop": "vite build && electron .",
+    "build:exe": "vite build && electron-builder --win",
+    "sync:android": "vite build && cap sync android"
   },
   "dependencies": {
     "phaser": "^3.87.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "vite": "^6.0.5"
   }
 }

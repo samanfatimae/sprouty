@@ -26,6 +26,42 @@ npm run build
 npm run preview
 ```
 
+### Windows and Android Apps
+The same build is wrapped with **Electron** (Windows installer) and **Capacitor** (Android APK).
+
+```bash
+npm run desktop        # play in a desktop window
+npm run build:exe      # installer in release/
+npm run sync:android   # copy the game into android/, then build it with Android Studio or Gradle (JDK 21)
+```
+
+---
+
+## Releasing
+
+Pushing a version tag makes GitHub Actions build both apps and publish them as a GitHub release:
+
+```bash
+npm version patch      # or minor / major: updates package.json, commits and tags
+git push --follow-tags
+```
+
+To test the builds without releasing, run the **Release** workflow from the Actions tab and download its artifacts.
+
+### Android signing key (set up once)
+Android only installs an update over an existing app when both are signed with the same key. Without a key the workflow still
+publishes an APK, but signs it with a temporary one, so players must uninstall (and lose their save) to update.
+
+1. Create a key, and back it up somewhere safe. It cannot be recovered:
+   ```bash
+   keytool -genkeypair -v -keystore sprouty.jks -alias sprouty -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Print it as text: `base64 -w0 sprouty.jks` (Git Bash or Linux).
+3. In the GitHub repository, under **Settings → Secrets and variables → Actions**, add:
+   - `ANDROID_KEYSTORE_BASE64`: the text from step 2
+   - `ANDROID_KEYSTORE_PASSWORD`: the keystore password
+   - `ANDROID_KEY_ALIAS`: `sprouty`
+
 ---
 
 ## Controls
@@ -69,6 +105,9 @@ sprouty/
 ├── index.html
 ├── package.json
 ├── vite.config.js
+├── electron/                 # Windows app shell (packaged by electron-builder.yml)
+├── android/                  # Android app shell (Capacitor, capacitor.config.json)
+├── .github/workflows/        # Release workflow: builds and publishes the APK and EXE
 ├── public/
 │   └── assets/               # Organized SVG artwork (characters, environments, icons, trees, objects)
 ├── SPROUTY_ASSETS (3)/       # Original supplied asset archive

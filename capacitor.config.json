@@ -1,0 +1,12 @@
+{
+  "appId": "com.sprouty.game",
+  "appName": "Sprouty",
+  "webDir": "dist",
+  "backgroundColor": "#4d97b8",
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
