@@ -112,8 +112,8 @@ export class TreePlot extends Phaser.GameObjects.Container {
   }
 
   showObstacle(key, scale) {
-    const { texture, originX, originY } = getProp(this.scene.textures, key, this.mission.index);
-    this.obstacleSprite.setTexture(texture).setOrigin(originX, originY).setScale(scale);
+    const { texture, frame, originX, originY } = getProp(this.scene.textures, key, this.mission.index);
+    this.obstacleSprite.setTexture(texture, frame).setOrigin(originX, originY).setScale(scale);
   }
 
   setActiveHighlight(isActive) {

@@ -1,13 +1,16 @@
 import Phaser from '../phaser.js';
-import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, PLAY_BOUNDS, DEPTH, getTrailY } from '../config.js';
+import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, PLAY_BOUNDS, CAMERA_ZOOM, DEPTH, getTrailY } from '../config.js';
+import { LITE, RENDER_SCALE } from '../device.js';
+import { keepGround, takeGround } from './groundStore.js';
+import { Culler } from './Culler.js';
 import { THEMES, alpha, getTheme, mix } from '../art/palette.js';
 import {
-  PLUM, WARM, blades, bough, createNoise, createNoise2, dab, fill, flower, form, inside, leaf, line, organic, plank,
+  BladeBatch, PLUM, WARM, blades, bough, createNoise, createNoise2, dab, fill, flower, form, inside, leaf, line, organic, plank,
   ribbon, smooth, stone, trace
 } from '../art/brush.js';
 import { driftLeaves, paintTree, reeds, toadstool } from '../art/flora.js';
 import { paintCottage } from '../art/props.js';
-import { getFog, getProp, getShadow, variantCount } from '../art/objectTextures.js';
+import { createWorldTextures, getFog, getProp, getShadow, variantCount } from '../art/objectTextures.js';
 import {
   createCanvas, createRng, landform, paintCliffs, paintFringe, paintScrub, paintSea, paintShore, paintTop
 } from '../art/landscape.js';
@@ -32,10 +35,11 @@ const BRIDGE_HALF_HEIGHT = 66;
 const TERRACE = { w: 180, top: 130, bottom: 110, drop: 56 };
 const GATE_HALF = 55; // half the width of steps and slopes
 
-const GROUND_SCALE = 0.8; // keeps the painted map under the 16.7 megapixel canvas limit of iPhones
+// Phones paint exactly the pixels they show. Elsewhere, 0.8 keeps the painted map under the 16.7 megapixel canvas limit of browsers
+const GROUND_SCALE = LITE ? CAMERA_ZOOM * RENDER_SCALE : 0.8;
+const SOFT_SCALE = LITE ? 0.35 : 1; // soft washes and foam can be painted this much smaller and stretched
 const TILE = 2040; // the painted map is cut into textures this size; Phaser repeats powers of two, which bleeds at the edges
 const AREA = (WORLD_WIDTH * WORLD_HEIGHT) / 7200000; // scenery counts below are per 3600x2000 of world
-const CULL_MARGIN = 360;
 const CLIFF = 105; // drop from the island's top to the sea
 const COAST_CLEARANCE = 150;
 const CELL = 24; // coastline collider grid
@@ -47,16 +51,9 @@ const CLOUD_PARALLAX = 1.3; // clouds are nearer the camera than the ground, so 
 const boundsCache = new Map();
 
 // Props rarely fill their canvas, so measure the drawn area for colliders and shadows
-function getArtBounds(scene, key) {
-  if (boundsCache.has(key)) return boundsCache.get(key);
-  const img = scene.textures.get(key).getSourceImage();
-  const { width, height } = img;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(img, 0, 0);
-  const { data } = ctx.getImageData(0, 0, width, height);
+function getArtBounds({ frame, canvas, x: artX, y: artY, width, height }) {
+  if (boundsCache.has(frame)) return boundsCache.get(frame);
+  const { data } = canvas.getContext('2d').getImageData(artX, artY, width, height);
   let left = width;
   let right = 0;
   let top = height;
@@ -76,7 +73,7 @@ function getArtBounds(scene, key) {
     originX: (left + right) / 2 / width,
     originY: bottom / height
   };
-  boundsCache.set(key, bounds);
+  boundsCache.set(frame, bounds);
   return bounds;
 }
 
@@ -138,7 +135,8 @@ export class TopDownMap {
     this.landforms = this.buildLandforms();
     this.rimAt = this.buildRimMask();
     this.signSpots = this.placeClueSigns();
-    this.scenery = []; // images hidden while off screen
+    this.culler = new Culler(scene);
+    createWorldTextures(scene.textures, world.id);
     this.mesas = [];
     this.paths = [];
     this.planted = []; // [x, y, solid] of trees and clutter
@@ -689,7 +687,7 @@ export class TopDownMap {
   }
 
   addSolid(x, y, width, height) {
-    const zone = this.scene.add.zone(x, y, width, height);
+    const zone = new Phaser.GameObjects.Zone(this.scene, x, y, width, height); // never drawn, so kept off the display list
     this.scene.physics.add.existing(zone, true);
     this.solids.add(zone);
     return zone;
@@ -704,28 +702,31 @@ export class TopDownMap {
   }
 
   addShadow(x, y, width, height, opacity = 0.2) {
+    const shape = getShadow(this.scene.textures, this.rng.between(0, 5));
     const shadow = this.scene.add
-      .image(x, y, getShadow(this.scene.textures, this.rng.between(0, 5)))
+      .image(x, y, shape.texture, shape.frame)
       .setDisplaySize(width, height)
       .setAlpha(opacity)
       .setDepth(DEPTH.FLAT);
-    this.scenery.push(shadow);
+    this.culler.add(shadow);
   }
 
   addProp(name, x, y, scale = 1) {
     const { scene, rng } = this;
     const key = /^obj_rock_(large|small)$/.test(name) ? LOCAL_ROCK[this.theme.ground] || name : name;
-    const { texture, originX, originY } = getProp(scene.textures, key, this.pickVariant(key));
-    const width = getArtBounds(scene, texture).width * scale;
+    const { texture, frame, art, originX, originY } = getProp(scene.textures, key, this.pickVariant(key));
+    const width = getArtBounds(art).width * scale;
     const flat = FLAT_PROPS.has(key);
     if (!flat) this.addShadow(x + 5, y - 2, width * 1.05, Math.min(44, width * 0.3));
-    const image = scene.add.image(x, y, texture).setOrigin(originX, originY).setScale(scale).setDepth(flat ? DEPTH.FLAT : DEPTH.ENTITY + y);
-    this.scenery.push(image);
+    const image = scene.add.image(x, y, texture, frame).setOrigin(originX, originY).setScale(scale).setDepth(flat ? DEPTH.FLAT : DEPTH.ENTITY + y);
+    let tween = null;
     if (SWAYING_PROPS.has(key)) {
-      scene.tweens.add({
+      tween = scene.tweens.add({
         targets: image, angle: { from: -1.6, to: 1.6 }, duration: rng.between(1700, 2800), delay: rng.between(0, 1500), yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
       });
     }
+
+    this.culler.add(image, { tween, sway: 10 });
 
     if (WALKABLE_PROPS.has(key)) return image;
     if (key === 'obj_stone_arch_ruin') {
@@ -741,11 +742,11 @@ export class TopDownMap {
   /** `name` may pin a variant, as in 'obj_tree_round:5'. */
   addTree(name, x, y, scale) {
     const [key, variant] = name.split(':');
-    const { texture, originX, originY } = getProp(this.scene.textures, key, variant ? Number(variant) : this.rng.between(0, variantCount(key) - 1));
-    const width = getArtBounds(this.scene, texture).width * scale;
+    const { texture, frame, art, originX, originY } = getProp(this.scene.textures, key, variant ? Number(variant) : this.rng.between(0, variantCount(key) - 1));
+    const width = getArtBounds(art).width * scale;
     this.addShadow(x + 8, y - 3, width * 0.95, 46);
     const flip = this.rng.frac() < 0.5;
-    this.scenery.push(this.scene.add.image(x, y, texture).setOrigin(originX, originY).setScale(scale).setFlipX(flip).setDepth(DEPTH.ENTITY + y));
+    this.culler.add(this.scene.add.image(x, y, texture, frame).setOrigin(originX, originY).setScale(scale).setFlipX(flip).setDepth(DEPTH.ENTITY + y));
     this.addSolid(x, y - 10, 44, 22);
     this.planted.push([x, y, true]);
   }
@@ -789,7 +790,7 @@ export class TopDownMap {
         const ripple = this.scene.add.graphics({ x: course(y) + drift, y }).setDepth(DEPTH.WATER);
         ripple.lineStyle(3, 0xffffff, 0.8).beginPath();
         ripple.moveTo(-w, 2).lineTo(-w * 0.5, -1).lineTo(0, -2.5).lineTo(w * 0.4, -1).lineTo(w, 3).strokePath();
-        this.scene.tweens.add({
+        const tween = this.scene.tweens.add({
           targets: ripple,
           y: y + 110,
           x: course(y + 110) + drift,
@@ -798,6 +799,8 @@ export class TopDownMap {
           delay: this.rng.between(0, 3000),
           repeat: -1
         });
+        const across = [ripple.x, course(y + 110) + drift];
+        this.culler.add(ripple, { tween, box: [Math.min(...across) - w, y - 5, Math.max(...across) + w, y + 115] });
       }
     });
   }
@@ -874,9 +877,8 @@ export class TopDownMap {
       for (let k = 0; k < 7; k++) paintScrub(ctx, cx + art.range(-0.75, 0.75) * rx, topY + art.range(-0.65, 0.5) * ry, art.range(13, 24), theme.scrub, art);
 
       const stamp = (name, dx, dy, scale) => {
-        const { texture, originX, originY } = getProp(textures, name, Math.floor(art.next() * variantCount(name)));
-        const img = textures.get(texture).getSourceImage();
-        ctx.drawImage(img, cx + dx * rx - img.width * originX * scale, topY + dy * ry - img.height * originY * scale, img.width * scale, img.height * scale);
+        const { art: img, originX, originY } = getProp(textures, name, Math.floor(art.next() * variantCount(name)));
+        ctx.drawImage(img.canvas, img.x, img.y, img.width, img.height, cx + dx * rx - img.width * originX * scale, topY + dy * ry - img.height * originY * scale, img.width * scale, img.height * scale);
       };
       const tree = (dx, dy) => paintTree(ctx, cx + dx * rx, topY + dy * ry, art.range(92, 138), theme, art);
       if (dressing === 'cottage') {
@@ -906,22 +908,14 @@ export class TopDownMap {
         .setDepth(DEPTH.ENTITY + y + ry * 0.7);
       this.addSolid(x, y, rx * 1.9, ry * 1.2);
       this.addSolid(x, y, rx * 1.3, ry * 1.9);
+      this.culler.add(image);
       this.mesas.push({ image, x, y, rx, ry, rise });
       this.taken.push([x, y - rise / 2, 190]);
     }
   }
 
-  /** Skips drawing whatever is well outside the view; a world this size has over a thousand images. */
-  cull() {
-    const view = this.scene.cameras.main.worldView;
-    if (!view.width) return;
-    const [left, right, top, bottom] = [view.x - CULL_MARGIN, view.right + CULL_MARGIN, view.y - CULL_MARGIN, view.bottom + CULL_MARGIN];
-    for (const image of this.scenery) image.visible = image.x > left && image.x < right && image.y > top && image.y < bottom;
-  }
-
   /** Thins out a mesa while Sprouty is hidden behind it. */
   update(player) {
-    this.cull();
     for (const m of this.mesas) {
       const behind =
         Math.abs(player.x - m.x) < m.rx + 20 && player.y < m.y && player.y > m.y - m.ry - m.rise - 30;
@@ -1004,7 +998,8 @@ export class TopDownMap {
         .setScale(rng.realInRange(0.4, 1.25))
         .setFlipX(rng.frac() < 0.5)
         .setDepth(DEPTH.FLAT);
-      scene.tweens.add({ targets: rock, y: y + 5, duration: rng.between(1800, 2600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const tween = scene.tweens.add({ targets: rock, y: y + 5, duration: rng.between(1800, 2600), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.culler.add(rock, { tween, sway: 5 });
     }
 
     // Boats pass along the north and south shores
@@ -1013,6 +1008,7 @@ export class TopDownMap {
       const from = dir > 0 ? -mx - 400 : WORLD_WIDTH + mx + 400;
       const to = dir > 0 ? WORLD_WIDTH + mx + 400 : -mx - 400;
       const boat = scene.add.image(from, y, `${world.id}_boat_${i % 2}`).setOrigin(0.5, 0.75).setFlipX(dir < 0).setDepth(DEPTH.FLAT);
+      this.culler.addMoving(boat);
       const sail = scene.tweens.add({ targets: boat, x: to, duration: 135000 + i * 9000, repeat: -1 });
       sail.seek(rng.between(8000, 80000));
       scene.tweens.add({ targets: boat, y: y + rng.between(-16, 16), angle: { from: -1.2, to: 1.2 }, duration: rng.between(2100, 3100), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -1023,14 +1019,15 @@ export class TopDownMap {
   addFogBank(x, y, width, height, opacity, depth) {
     const { scene, rng } = this;
     const sway = width * rng.realInRange(0.08, 0.16) * rng.sign();
+    const { texture, frame } = getFog(scene.textures, this.world.id, rng.between(0, FOG_VARIANTS - 1));
     const bank = scene.add
-      .image(x - sway, y, getFog(scene.textures, this.world.id, rng.between(0, FOG_VARIANTS - 1)))
+      .image(x - sway, y, texture, frame)
       .setDisplaySize(width, height)
       .setFlipX(rng.frac() < 0.5)
       .setDepth(depth);
-    scene.tweens
-      .add({ targets: bank, x: { from: x - sway, to: x + sway }, alpha: { from: opacity, to: opacity * 0.65 }, duration: rng.between(14000, 24000), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
-      .seek(rng.between(0, 20000));
+    const tween = scene.tweens.add({ targets: bank, x: { from: x - sway, to: x + sway }, alpha: { from: opacity, to: opacity * 0.65 }, duration: rng.between(14000, 24000), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    tween.seek(rng.between(0, 20000));
+    this.culler.add(bank, { tween, sway: Math.abs(sway) * 2 });
   }
 
   /** Fog at several heights: on the sea below the cliffs, around the mesas' feet, and as clouds overhead. */
@@ -1084,18 +1081,21 @@ export class TopDownMap {
     const { scene, rng } = this;
     const west = -2100;
     const drift = (kind, y, width, opacity, duration, parallax, depth) => {
+      const { texture, frame } = getFog(scene.textures, this.world.id, rng.between(0, FOG_VARIANTS - 1), kind);
       const cloud = scene.add
-        .image(west, y, getFog(scene.textures, this.world.id, rng.between(0, FOG_VARIANTS - 1), kind))
+        .image(west, y, texture, frame)
         .setDisplaySize(width, width * 0.42)
         .setAlpha(opacity)
         .setScrollFactor(parallax)
         .setDepth(depth);
+      this.culler.addMoving(cloud);
       scene.tweens.add({ targets: cloud, x: { from: west, to: WORLD_WIDTH + 2700 }, duration, repeat: -1 }).seek(rng.between(0, duration));
     };
-    for (let i = 0; i < 9; i++) {
+    const every = LITE ? 2 : 1; // big see-through layers are what phones draw slowest
+    for (let i = 0; i < 9; i += every) {
       drift('shade', 100 + i * 350, rng.between(900, 1500), 0.14, rng.between(210000, 280000), 1, DEPTH.EFFECTS - 3);
     }
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 11; i += every) {
       drift('fog', -500 + i * 450, rng.between(1100, 1800), rng.realInRange(0.13, 0.2), rng.between(135000, 195000), CLOUD_PARALLAX, DEPTH.EFFECTS - 2);
     }
   }
@@ -1113,9 +1113,24 @@ export class TopDownMap {
   // --- Ground painting -------------------------------------------------------
 
   drawGround() {
+    const { x: mx, y: my } = SEA_MARGIN;
+    const [width, height] = [Math.round((WORLD_WIDTH + mx * 2) * GROUND_SCALE), Math.round((WORLD_HEIGHT + my * 2) * GROUND_SCALE)];
+    const saved = takeGround(this.world.id, width, height);
+    const picture = saved || this.paintIsland(createCanvas(width, height));
+    if (!saved) keepGround(this.world.id, picture);
+    if (LITE) this.art = createRng(`${this.world.id}_scenery`); // so what follows looks the same with a saved ground
+
+    this.addGroundTiles(picture);
+    this.thumbnail = createCanvas(1080, 600);
+    this.thumbnail
+      .getContext('2d')
+      .drawImage(picture, mx * GROUND_SCALE, my * GROUND_SCALE, WORLD_WIDTH * GROUND_SCALE, WORLD_HEIGHT * GROUND_SCALE, 0, 0, 1080, 600);
+    saved?.close();
+  }
+
+  paintIsland(canvas) {
     const { theme, art } = this;
     const { x: mx, y: my } = SEA_MARGIN;
-    const canvas = createCanvas(Math.round((WORLD_WIDTH + mx * 2) * GROUND_SCALE), Math.round((WORLD_HEIGHT + my * 2) * GROUND_SCALE));
     const ctx = canvas.getContext('2d');
     ctx.setTransform(GROUND_SCALE, 0, 0, GROUND_SCALE, mx * GROUND_SCALE, my * GROUND_SCALE);
     ctx.lineJoin = 'round';
@@ -1130,7 +1145,7 @@ export class TopDownMap {
       if (s < 0.15 || this.isNearRiver(x, 190, y) || art.next() < 0.5) return;
       beaches.push({ points: organic(art, x, y + CLIFF - 8, art.range(100, 210), art.range(48, 88), { wobble: 0.22, count: 11 }), height: 12, x, y: y + CLIFF });
     });
-    paintShore(ctx, [...this.islands.map((points) => ({ points, height: CLIFF })), ...beaches], theme, art);
+    paintShore(ctx, [...this.islands.map((points) => ({ points, height: CLIFF })), ...beaches], theme, art, 170, LITE ? 0.5 : 1);
     const sand = { ...theme, ground: 'sand', top: theme.beach, topLight: mix(theme.beach, theme.top, 0.4) };
     for (const b of beaches) {
       paintCliffs(ctx, b.points, b.height, theme, art);
@@ -1152,12 +1167,7 @@ export class TopDownMap {
       this.paintPaths(ctx, this.paths.filter((p) => p.on === l));
     }
     for (const pond of this.ponds) this.paintPond(ctx, pond);
-
-    this.addGroundTiles(canvas);
-    this.thumbnail = createCanvas(1080, 600);
-    this.thumbnail
-      .getContext('2d')
-      .drawImage(canvas, mx * GROUND_SCALE, my * GROUND_SCALE, WORLD_WIDTH * GROUND_SCALE, WORLD_HEIGHT * GROUND_SCALE, 0, 0, 1080, 600);
+    return canvas;
   }
 
   addGroundTiles(canvas) {
@@ -1184,6 +1194,7 @@ export class TopDownMap {
     const { art } = this;
     const patch = (this.patches ??= createNoise2(art));
     const blade = (this.bladeTones ??= new Map());
+    const batches = {};
     for (let i = 0; i < count; i++) {
       const [px, py] = [x + art.next() * width, y + art.next() * height];
       const theme = only || this.regionAt(px, py);
@@ -1207,11 +1218,14 @@ export class TopDownMap {
         } else if (i % 4 === 1 && lush > 0.62) blades(ctx, px, py, art.range(5, 12), 4, ['#cfe8e4', theme.scrub], art, 0.9);
         else dab(ctx, px, py, art.range(0.8, 2.2), art.range(0.7, 1.7), i % 2 ? '#ffffff' : alpha('#7fa0d0', 0.4));
       } else if (art.next() < 0.22 + lush * 1.05) {
-        blades(ctx, px, py, art.range(5, 9) + lush * 9, 3, [light, dark], art, 0.9);
+        const height = art.range(5, 9) + lush * 9;
+        if (LITE) (batches[theme.top + light] ??= new BladeBatch(ctx, light, dark, art)).add(px, py, height, 3, 0.9);
+        else blades(ctx, px, py, height, 3, [light, dark], art, 0.9);
         if (ground === 'leaves' && i % 2) leaf(ctx, px + 6, py, art.range(6, 12), art.range(0, 6.28), 2.8, art.pick([...theme.flowers, '#a83c40', '#e08a3c']), false);
         if (ground === 'moss' && i % 14 === 0) { dab(ctx, px, py - 7, 5, 5, alpha('#8dffe2', 0.2)); dab(ctx, px, py - 7, 1.7, 1.7, '#c9fff2'); }
       }
     }
+    for (const batch of Object.values(batches)) batch.finish();
   }
 
   paintGround(target) {
@@ -1222,7 +1236,10 @@ export class TopDownMap {
     ctx.scale(GROUND_SCALE, GROUND_SCALE);
     const anywhere = () => [art.range(0, WORLD_WIDTH), art.range(60, WORLD_HEIGHT)];
 
-    this.paintRegions(ctx);
+    const washes = LITE ? createCanvas(layer.width * SOFT_SCALE, layer.height * SOFT_SCALE) : layer;
+    const soft = washes.getContext('2d');
+    if (LITE) soft.scale(GROUND_SCALE * SOFT_SCALE, GROUND_SCALE * SOFT_SCALE);
+    this.paintRegions(soft);
 
     // Meadow patches: soft washes under ragged-edged ones
     for (let i = 0; i < 70 * AREA; i++) {
@@ -1230,11 +1247,11 @@ export class TopDownMap {
       const theme = this.regionAt(x, y);
       const r = art.range(140, 380);
       const color = art.next() < 0.55 ? theme.topLight : mix(theme.top, theme.scrub, 0.45);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const g = soft.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, alpha(color, 0.4));
       g.addColorStop(1, alpha(color, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      soft.fillStyle = g;
+      soft.fillRect(x - r, y - r, r * 2, r * 2);
     }
     for (let i = 0; i < 130 * AREA; i++) {
       const [x, y] = anywhere();
@@ -1242,8 +1259,9 @@ export class TopDownMap {
       const tints = [mix(theme.top, theme.scrub, 0.55), theme.topLight, mix(theme.top, theme.trail, 0.5), mix(theme.top, theme.rim, 0.35)];
       const r = art.range(40, 190);
       const color = art.pick(tints);
-      for (const k of [1, 0.72]) fill(ctx, alpha(color, 0.13), organic(art, x, y, r * 1.5 * k, r * 0.72 * k, { wobble: 0.34, count: 13 }));
+      for (const k of [1, 0.72]) fill(soft, alpha(color, 0.13), organic(art, x, y, r * 1.5 * k, r * 0.72 * k, { wobble: 0.34, count: 13 }));
     }
+    if (LITE) ctx.drawImage(washes, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     this.paintTurf(ctx, 0, 60, WORLD_WIDTH, WORLD_HEIGHT - 60, 12000 * AREA);
     this.paintPaths(ctx, this.paths.filter((p) => !p.on));
 

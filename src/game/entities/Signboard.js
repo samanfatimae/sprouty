@@ -18,9 +18,9 @@ class Signboard extends Phaser.GameObjects.Container {
   constructor(scene, x, y, prop, variant) {
     super(scene, x, y);
     scene.add.existing(this);
-    const { texture, originX, originY } = getProp(scene.textures, prop, variant);
+    const { texture, frame, originX, originY } = getProp(scene.textures, prop, variant);
     this.shadow = scene.add.ellipse(4, 0, 170, 22, 0x4a4058, 0.2);
-    this.board = scene.add.image(0, 0, texture).setOrigin(originX, originY);
+    this.board = scene.add.image(0, 0, texture, frame).setOrigin(originX, originY);
     this.add([this.shadow, this.board]);
     this.setDepth(DEPTH.ENTITY + y);
   }

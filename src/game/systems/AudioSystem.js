@@ -125,6 +125,10 @@ class AudioSystemClass {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        // Fall silent when the player switches to another app
+        document.addEventListener('visibilitychange', () => {
+          (document.hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+        });
         this.out = this.ctx.createDynamicsCompressor();
         this.out.threshold.value = -12;
         this.out.connect(this.ctx.destination);

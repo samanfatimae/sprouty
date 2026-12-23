@@ -52,6 +52,7 @@ export function createDefaultState() {
       soundEnabled: true,
       musicEnabled: true,
       cheatMode: false,
+      haptics: true,
       touchControls: 'auto' // 'auto' | 'on' | 'off'
     }
   };

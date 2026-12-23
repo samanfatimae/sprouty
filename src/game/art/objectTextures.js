@@ -1,7 +1,8 @@
 import { THEMES, alpha, mix } from './palette.js';
 import { PLUM, dab, fill, form, inside, line, organic, stone, tone, WARM, blades } from './brush.js';
-import { SPECIES_KEYS, floraProps, paintGrowth, paintSeed } from './flora.js';
+import { floraProps, paintGrowth, paintSeed } from './flora.js';
 import { PICKUPS, builtProps } from './props.js';
+import { atlas } from './atlas.js';
 import { createRng, createCanvas, paintBoat, paintSeaRock, paintDiorama } from './landscape.js';
 import { TREE_MISSIONS } from '../data/trees.js';
 
@@ -15,27 +16,37 @@ function add(textures, key, width, height, paint) {
   return key;
 }
 
+/** Like add(), but on a shared sheet: for scenery that is drawn by the hundred. */
+function addPacked(textures, name, width, height, paint) {
+  const known = atlas.get(name);
+  if (known) return known;
+  const canvas = createCanvas(width, height);
+  paint(canvas.getContext('2d'), createRng(name), canvas);
+  return atlas.add(textures, name, canvas);
+}
+
 /** How many different versions of a prop exist. */
 export const variantCount = (key) => PROPS[key].n;
 
-/** Paints version `variant` of a prop the first time it is needed. Its feet sit at (originX, originY). */
+/** Paints version `variant` of a prop the first time it is needed. Its feet sit at (originX, originY), and `art` is its place on the sheet. */
 export function getProp(textures, key, variant = 0) {
   const { w, h, n, foot = 14, paint } = PROPS[key];
   const v = variant % n;
-  const texture = add(textures, `${key}_${v}`, w, h, (ctx, rng) => {
+  const art = addPacked(textures, `${key}_${v}`, w, h, (ctx, rng) => {
     ctx.translate(w / 2, h - foot);
     paint(ctx, rng, v);
   });
-  return { texture, originX: 0.5, originY: (h - foot) / h };
+  return { texture: art.texture, frame: art.frame, art, originX: 0.5, originY: (h - foot) / h };
 }
 
 /** Uneven shadow shape, to be stretched and faded. */
 export const getShadow = (textures, variant) =>
-  add(textures, `shadow_${variant}`, 160, 64, (c, rng) => fill(c, PLUM, organic(rng, 80, 32, 68, 26, { wobble: 0.13, count: 11, step: 4 })));
+  addPacked(textures, `shadow_${variant}`, 160, 64, (c, rng) => fill(c, PLUM, organic(rng, 80, 32, 68, 26, { wobble: 0.13, count: 11, step: 4 })));
 
 /** Soft bank of fog that fades out before its edges. The 'shade' kind is the shadow of a passing cloud. */
 export const getFog = (textures, worldId, variant, kind = 'fog') =>
-  add(textures, `${worldId}_${kind}_${variant}`, 512, 256, (c, rng) => {
+  addPacked(textures, `${worldId}_${kind}_${variant}`, 256, 128, (c, rng) => {
+    c.scale(0.5, 0.5); // too blurry to need more, whatever the size it is shown at
     const color = kind === 'shade' ? PLUM : mix(THEMES[worldId].seaMist, '#ffffff', 0.55);
     for (let i = 0; i < 95; i++) {
       const angle = rng.range(0, Math.PI * 2);
@@ -90,6 +101,15 @@ export function getBed(textures, worldId, variant) {
   });
 }
 
+/** An island illustration for menus, painted the first time it is shown. */
+export const getBackdrop = (textures, worldId) =>
+  add(textures, `${worldId}_full`, 1280, 720, (c, r, canvas) => paintDiorama(canvas, worldId));
+
+const getSeed = (textures, sp) => add(textures, `seed_${sp}`, 256, 256, (c, r) => paintSeed(c, sp, 128, 130, 106, r));
+const getGrowth = (textures, sp, stage) =>
+  add(textures, `tree_${sp}_${stage}`, 256, 256, (c, r) => { c.translate(128, 226); paintGrowth(c, sp, stage, r); });
+
+/** Pickups, and the pictures of seeds and trees that menus ask for. */
 export function createObjectTextures(textures) {
   for (const [key, paint] of Object.entries(PICKUPS)) {
     add(textures, key, 128, 128, (c, r) => { c.translate(64, 64); paint(c, r); });
@@ -103,42 +123,44 @@ export function createObjectTextures(textures) {
       dab(c, 55 + Math.cos(a) * d * 46, 27 + Math.sin(a) * d * 19, r.range(1.5, 4.5), r.range(1.2, 3), tone('#c98d70', '#6b4050', r.next()));
     }
   });
-  const urls = {};
-  const keep = (key, w, h, paint) => {
-    add(textures, key, w, h, paint);
-    urls[key] = textures.get(key).getSourceImage().toDataURL();
+  // Menus and the journal show the same trees as the world, each turned into a picture when first looked at
+  const urls = new Map();
+  const urlOf = (key) => {
+    if (!urls.has(key)) urls.set(key, textures.get(key).getSourceImage().toDataURL());
+    return urls.get(key);
   };
-  for (const sp of SPECIES_KEYS) {
-    keep(`seed_${sp}`, 256, 256, (c, r) => paintSeed(c, sp, 128, 130, 106, r));
-    for (let stage = 1; stage <= 5; stage++) {
-      keep(`tree_${sp}_${stage}`, 256, 256, (c, r) => { c.translate(128, 226); paintGrowth(c, sp, stage, r); });
-    }
-  }
-  // Menus and the journal show the same trees as the world
   for (const mission of TREE_MISSIONS) {
     const sp = mission.species.toLowerCase();
-    mission.seedArt = urls[`seed_${sp}`];
-    mission.stageArts = [1, 2, 3, 4, 5].map((stage) => urls[`tree_${sp}_${stage}`]);
+    const stageArts = [];
+    [1, 2, 3, 4, 5].forEach((stage, i) => Object.defineProperty(stageArts, i, { get: () => urlOf(getGrowth(textures, sp, stage)) }));
+    Object.defineProperty(mission, 'seedArt', { get: () => urlOf(getSeed(textures, sp)) });
+    mission.stageArts = stageArts;
+  }
+}
+
+/** Everything else a world needs before it is built: its trees, boats, sea rocks and haze. */
+export function createWorldTextures(textures, id) {
+  const theme = THEMES[id];
+  for (const sp of new Set(TREE_MISSIONS.filter((m) => m.worldId === id).map((m) => m.species.toLowerCase()))) {
+    getSeed(textures, sp);
+    for (let stage = 1; stage <= 5; stage++) getGrowth(textures, sp, stage);
   }
 
-  for (const [id, theme] of Object.entries(THEMES)) {
-    add(textures, `${id}_full`, 1280, 720, (c, r, canvas) => paintDiorama(canvas, id));
-    for (const v of [0, 1]) add(textures, `${id}_boat_${v}`, 620, 200, (c, r) => paintBoat(c, 495, 150, 130, theme, r, v === 1));
-    for (let v = 0; v < 6; v++) add(textures, `${id}_sea_rock_${v}`, 200, 200, (c, r) => paintSeaRock(c, 100, 150, 46, theme, r, v > 3));
-    add(textures, `${id}_mist`, 480, 270, (c) => {
-      // Fog closing in around the edges of the view
-      c.scale(480, 270);
-      const g = c.createRadialGradient(0.5, 0.5, 0.4, 0.5, 0.5, 0.8);
-      g.addColorStop(0, 'rgba(255,255,255,0)');
-      g.addColorStop(1, mix(theme.seaMist, '#ffffff', 0.12));
-      c.fillStyle = g;
-      c.fillRect(0, 0, 1, 1);
-      // The top of the view is furthest away, so it is haziest
-      const far = c.createLinearGradient(0, 0, 0, 0.42);
-      far.addColorStop(0, alpha(theme.seaMist, 0.6));
-      far.addColorStop(1, alpha(theme.seaMist, 0));
-      c.fillStyle = far;
-      c.fillRect(0, 0, 1, 1);
-    });
-  }
+  for (const v of [0, 1]) add(textures, `${id}_boat_${v}`, 620, 200, (c, r) => paintBoat(c, 495, 150, 130, theme, r, v === 1));
+  for (let v = 0; v < 6; v++) add(textures, `${id}_sea_rock_${v}`, 200, 200, (c, r) => paintSeaRock(c, 100, 150, 46, theme, r, v > 3));
+  add(textures, `${id}_mist`, 480, 270, (c) => {
+    // Fog closing in around the edges of the view
+    c.scale(480, 270);
+    const g = c.createRadialGradient(0.5, 0.5, 0.4, 0.5, 0.5, 0.8);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, mix(theme.seaMist, '#ffffff', 0.12));
+    c.fillStyle = g;
+    c.fillRect(0, 0, 1, 1);
+    // The top of the view is furthest away, so it is haziest
+    const far = c.createLinearGradient(0, 0, 0, 0.42);
+    far.addColorStop(0, alpha(theme.seaMist, 0.6));
+    far.addColorStop(1, alpha(theme.seaMist, 0));
+    c.fillStyle = far;
+    c.fillRect(0, 0, 1, 1);
+  });
 }

@@ -190,8 +190,11 @@ export function paintScrub(ctx, x, y, size, color, rng) {
   }
 }
 
-/** Shoreline foam and reflection for land whose waterline sits `height` below its top edge. */
-export function paintShore(ctx, shapes, theme, rng, reflection = 170) {
+/**
+ * Shoreline foam and reflection for land whose waterline sits `height` below its top edge.
+ * `foamScale` below 1 paints the foam smaller and stretches it: softer, but wide strokes round a coast are slow.
+ */
+export function paintShore(ctx, shapes, theme, rng, reflection = 170, foamScale = 1) {
   const each = (fn) => {
     for (const { points, height } of shapes) {
       trace(ctx, points.map(([x, y]) => [x, y + height]));
@@ -211,10 +214,11 @@ export function paintShore(ctx, shapes, theme, rng, reflection = 170) {
 
   // Foam ring on its own canvas so the gap can be punched out
   const { canvas } = ctx;
-  const foam = createCanvas(canvas.width, canvas.height);
+  const foam = createCanvas(canvas.width * foamScale, canvas.height * foamScale);
   const target = ctx;
   ctx = foam.getContext('2d');
-  ctx.setTransform(target.getTransform());
+  ctx.scale(foamScale, foamScale);
+  ctx.transform(...['a', 'b', 'c', 'd', 'e', 'f'].map((k) => target.getTransform()[k]));
   ctx.lineJoin = 'round';
   ctx.strokeStyle = ctx.fillStyle = '#ffffff';
   ctx.lineWidth = 50;
@@ -240,7 +244,7 @@ export function paintShore(ctx, shapes, theme, rng, reflection = 170) {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 0.85;
-  ctx.drawImage(foam, 0, 0);
+  ctx.drawImage(foam, 0, 0, canvas.width, canvas.height);
   ctx.restore();
 
   // Warm wet rim where rock meets water
@@ -418,6 +422,8 @@ export function paintDiorama(canvas, worldId) {
 }
 
 const urls = new Map();
+export const hasDiorama = (worldId) => urls.has(worldId);
+
 export function getDioramaUrl(worldId) {
   if (!urls.has(worldId)) urls.set(worldId, paintDiorama(createCanvas(640, 360), worldId).toDataURL('image/jpeg', 0.88));
   return urls.get(worldId);

@@ -1,8 +1,10 @@
 import Phaser from '../phaser.js';
 import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, CAMERA_ZOOM, DEPTH } from '../config.js';
+import { RENDER_SCALE } from '../device.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
 import { getTheme } from '../art/palette.js';
+import { enterWorld } from '../world/enterWorld.js';
 import { TopDownMap } from '../world/TopDownMap.js';
 import { Player } from '../entities/Player.js';
 import { NPC } from '../entities/NPC.js';
@@ -45,7 +47,7 @@ export class GameScene extends Phaser.Scene {
 
     // The coastline's own colliders keep Sprouty on land
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.cameras.main.setZoom(CAMERA_ZOOM);
+    this.cameras.main.setZoom(CAMERA_ZOOM * RENDER_SCALE);
     this.cameras.main.setBounds(
       -SEA_MARGIN.x,
       -SEA_MARGIN.y,
@@ -93,6 +95,7 @@ export class GameScene extends Phaser.Scene {
     this.lastContextSig = '';
     this.currentContext = null;
     this.refreshHUD(true);
+    UIManager.hideCover();
   }
 
   buildWaterSources() {
@@ -101,7 +104,7 @@ export class GameScene extends Phaser.Scene {
         .image(ws.x, ws.y - 12, 'icon_water')
         .setDisplaySize(36, 36)
         .setDepth(DEPTH.FLAT);
-      this.tweens.add({
+      const tween = this.tweens.add({
         targets: badge,
         y: ws.y - 24,
         duration: 1100,
@@ -109,6 +112,7 @@ export class GameScene extends Phaser.Scene {
         repeat: -1,
         ease: 'Sine.easeInOut'
       });
+      this.map.culler.add(badge, { tween, sway: 14 });
       return { ...ws, badge };
     });
   }
@@ -121,6 +125,12 @@ export class GameScene extends Phaser.Scene {
     this.clueSigns = this.map.signSpots.map((s, i) => new ClueSign(this, s, i));
     this.guideSigns = this.map.guideSpots.map((s, i) => new GuideSign(this, s, i));
     this.collectibles = this.worldData.collectibles.map((c) => new Collectible(this, c));
+
+    const { culler } = this.map;
+    for (const plot of this.treePlots) culler.add(plot.bed);
+    culler.addActors([
+      ...this.npcs, ...this.animals, ...this.treePlots, ...this.hiddenSeeds, ...this.clueSigns, ...this.guideSigns, ...this.collectibles
+    ]);
   }
 
   setupUICallbacks() {
@@ -148,7 +158,7 @@ export class GameScene extends Phaser.Scene {
             const restarted = ProgressionSystem.restartCurrentMission(this.worldId);
             if (restarted) {
               UIManager.toast(`Restarted ${restarted.name} mission.`);
-              this.scene.restart({ worldId: this.worldId });
+              enterWorld(this, this.worldId);
             } else {
               UIManager.toast('Current world missions are already completed!');
             }
@@ -173,6 +183,7 @@ export class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     const dt = delta / 1000;
+    this.map.culler.update();
     this.player.animate(dt);
     for (const npc of this.npcs) npc.update(dt, this.player);
     for (const animal of this.animals) animal.update(dt);
@@ -236,7 +247,7 @@ export class GameScene extends Phaser.Scene {
     const input = {
       x: Number(right) - Number(left) || UIManager.touchInput.x,
       y: Number(down) - Number(up) || UIManager.touchInput.y,
-      run: keys.shift.isDown
+      run: keys.shift.isDown || UIManager.touchInput.run
     };
 
     this.player.update(dt, input);

@@ -22,7 +22,8 @@ const ICONS = {
   restart: '<path d="M5 12.5a7 7 0 1 0 2.3-5.2L5 9.5M5 4.5v5h5"/>',
   settings: '<path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="2.5"/><circle cx="9" cy="16" r="2.5"/>',
   sound: '<path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
-  store: '<path d="M5 11.5V20h14v-8.5M10 20v-4.5h4V20M3.5 8.5l2-4.5h13l2 4.5a2.83 2.83 0 0 1-5.66 0 2.83 2.83 0 0 1-5.68 0 2.83 2.83 0 0 1-5.66 0z"/>'
+  store: '<path d="M5 11.5V20h14v-8.5M10 20v-4.5h4V20M3.5 8.5l2-4.5h13l2 4.5a2.83 2.83 0 0 1-5.66 0 2.83 2.83 0 0 1-5.68 0 2.83 2.83 0 0 1-5.66 0z"/>',
+  vibrate: '<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.5 9v6M19.5 9v6"/>'
 };
 
 export const COIN = './assets/icons/Resources/Coin.svg';

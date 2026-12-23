@@ -166,6 +166,7 @@ export const HUD = {
       action?.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         UIManager.touchInput.actionJustPressed = true;
+        UIManager.vibrate(14);
       });
     } else {
       UIManager.bindClick(action, () => this.context?.onTrigger?.());

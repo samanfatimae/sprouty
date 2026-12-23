@@ -1,5 +1,6 @@
 import { getRegionName } from '../config.js';
 import { UIManager } from './UIManager.js';
+import { isTouchDevice } from '../device.js';
 import { Fullscreen } from './fullscreen.js';
 import { coinChip, cookie, icon, iconButton, segments } from './components.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
@@ -17,6 +18,7 @@ const settingsList = () => {
       ${switchRow('set-sound', 'sound', 'Sound', s.soundEnabled)}
       ${switchRow('set-music', 'music', 'Music', s.musicEnabled)}
       ${Fullscreen.isAvailable() ? switchRow('set-fullscreen', 'expand', 'Full screen', Fullscreen.isOn(), 'data-fullscreen') : ''}
+      ${isTouchDevice() && navigator.vibrate ? switchRow('set-haptics', 'vibrate', 'Vibration', s.haptics !== false) : ''}
       <div class="setting">
         ${icon('joystick')}<span>Joystick</span>
         ${segments('touch', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], s.touchControls || 'auto')}
@@ -33,6 +35,10 @@ const bindSettings = (root, onChange) => {
   UIManager.bindClick(root.querySelector('#set-music'), () => {
     SaveSystem.updateSettings({ musicEnabled: !SaveSystem.state.settings.musicEnabled });
     AudioSystem.syncMusic();
+    onChange();
+  });
+  UIManager.bindClick(root.querySelector('#set-haptics'), () => {
+    SaveSystem.updateSettings({ haptics: SaveSystem.state.settings.haptics === false });
     onChange();
   });
   UIManager.bindClick(root.querySelector('#set-cheat'), () => {

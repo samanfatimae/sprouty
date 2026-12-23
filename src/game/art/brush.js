@@ -205,6 +205,42 @@ export function blades(ctx, x, y, height, count, [light, dark], rng, spread = 0.
   }
 }
 
+/** Blades by the thousand: gathered by shade and filled together, which is far quicker than one at a time. */
+export class BladeBatch {
+  constructor(ctx, light, dark, rng) {
+    this.ctx = ctx;
+    this.rng = rng;
+    this.shades = [0.1, 0.35, 0.65, 0.9].map((k) => ({ color: tone(light, dark, k), path: new Path2D(), count: 0 }));
+  }
+
+  add(x, y, height, count, spread) {
+    const { rng } = this;
+    for (let i = 0; i < count; i++) {
+      const k = rng.range(-1, 1);
+      const h = height * rng.range(0.55, 1.05) * (1 - Math.abs(k) * 0.3);
+      const bx = x + k * height * spread * 0.45;
+      const lean = k * height * spread;
+      const w = Math.max(0.8, height * 0.058);
+      const shade = rng.pick(this.shades);
+      shade.path.moveTo(bx - w, y);
+      shade.path.quadraticCurveTo(bx + lean * 0.25 - w, y - h * 0.65, bx + lean, y - h);
+      shade.path.quadraticCurveTo(bx + lean * 0.25 + w, y - h * 0.55, bx + w, y);
+      if (++shade.count >= 600) this.paint(shade);
+    }
+  }
+
+  paint(shade) {
+    this.ctx.fillStyle = shade.color;
+    this.ctx.fill(shade.path);
+    shade.path = new Path2D();
+    shade.count = 0;
+  }
+
+  finish() {
+    for (const shade of this.shades) if (shade.count) this.paint(shade);
+  }
+}
+
 export function flower(ctx, x, y, r, color, rng, petals = rng.pick([5, 5, 6])) {
   const turn = rng.range(0, TAU);
   for (let i = 0; i < petals; i++) {

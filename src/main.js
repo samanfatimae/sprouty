@@ -1,5 +1,6 @@
 import Phaser from './game/phaser.js';
 import { GAME_WIDTH, GAME_HEIGHT } from './game/config.js';
+import { LITE, RENDER_SCALE, isTouchDevice } from './game/device.js';
 import { Fullscreen } from './game/ui/fullscreen.js';
 import { BootScene } from './game/scenes/BootScene.js';
 import { PreloadScene } from './game/scenes/PreloadScene.js';
@@ -9,20 +10,12 @@ import { GameScene } from './game/scenes/GameScene.js';
 import { ShopScene } from './game/scenes/ShopScene.js';
 import { CompletionScene } from './game/scenes/CompletionScene.js';
 
-function isGenuineMobileDevice() {
-  const coarsePointer = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-  const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-    navigator.userAgent || ''
-  );
-  return Boolean(coarsePointer || (mobileUA && navigator.maxTouchPoints > 0));
-}
-
 function updateOrientationOverlay() {
   const overlay = document.getElementById('rotate-overlay');
   if (!overlay) return;
 
   const isPortrait = window.innerHeight > window.innerWidth;
-  const showRotatePrompt = isGenuineMobileDevice() && isPortrait && window.innerWidth <= 900;
+  const showRotatePrompt = isTouchDevice() && isPortrait && window.innerWidth <= 900;
 
   overlay.classList.toggle('visible', showRotatePrompt);
   overlay.setAttribute('aria-hidden', String(!showRotatePrompt));
@@ -39,13 +32,21 @@ if (document.readyState === 'loading') {
 const config = {
   type: Phaser.AUTO,
   parent: 'game-container',
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
+  width: Math.round(GAME_WIDTH * RENDER_SCALE),
+  height: Math.round(GAME_HEIGHT * RENDER_SCALE),
   backgroundColor: '#4d97b8',
   scale: {
     mode: Phaser.Scale.EXPAND, // full-bleed: wider phones see more world instead of side bars
     autoCenter: Phaser.Scale.NO_CENTER
   },
+  render: {
+    antialiasGL: !LITE, // edges are already soft in the artwork, so phones can skip multisampling
+    powerPreference: 'high-performance'
+  },
+  // Unused parts of Phaser that would slow down the start: its effects shaders and its own audio (see AudioSystem)
+  disablePreFX: true,
+  disablePostFX: true,
+  audio: { noAudio: true },
   physics: {
     default: 'arcade',
     arcade: {
@@ -63,6 +64,9 @@ const config = {
     CompletionScene
   ]
 };
+
+// A long press is a held finger here, not a request for a menu
+if (LITE) document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 Fullscreen.init();
 new Phaser.Game(config);

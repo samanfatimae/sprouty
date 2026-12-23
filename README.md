@@ -80,9 +80,16 @@ publishes an APK, but signs it with a temporary one, so players must uninstall (
 - **Cheat mode** (in settings): Unlocks every world, tree plot and tool, with unlimited coins and supplies
 
 ### Mobile Landscape
-- **Joystick** on the left to move; one **action button** on the right appears whenever something is in reach (talk, read, dig, water)
+- **Joystick**: touch anywhere on the left and it appears under your thumb; push past its rim to run
+- One **action button** on the right appears whenever something is in reach (talk, read, dig, water)
+- Tap a conversation to turn its page, or beside a menu to close it; Android's **back** button closes menus and pauses
 - Tap the quest card for all steps, the coins for the shop, and the menu button for worlds and settings
-- The joystick can be set to Auto, On or Off in the pause menu
+- The joystick can be set to Auto, On or Off in the pause menu, and vibration switched off
+
+### Performance on phones
+Touch devices get a lighter picture (`src/game/device.js`): a lower canvas resolution, fewer clouds and less frequent repaints.
+Each world's painted ground is saved on the device after the first visit (`src/game/world/groundStore.js`). **Raise the number in
+`STORE` there whenever the painted ground changes**, or phones will keep showing the old one.
 
 ---
 

@@ -48,7 +48,7 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   create() {
-    // Island illustrations, growth stages and pickups; scenery is painted when a world first needs it
+    // Only pickups; everything else is painted when a menu or world first needs it
     createObjectTextures(this.textures);
 
     this.scene.start('MainMenuScene');

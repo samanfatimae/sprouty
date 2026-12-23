@@ -43,6 +43,7 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 
 html,
@@ -64,7 +65,12 @@ body {
   overflow: hidden;
 }
 
+img {
+  -webkit-user-drag: none;
+}
+
 #game-container {
+  touch-action: none;
   width: 100%;
   height: 100%;
 }
@@ -635,6 +641,14 @@ kbd {
   height: 2.6rem;
 }
 
+/* Stays clear of the screen edge, where Android listens for its back swipe */
+.touch-zone {
+  position: absolute;
+  inset: 22% 55% 0 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+
 .touch-pad {
   position: absolute;
   left: calc(var(--pad-l) + 10px);
@@ -642,9 +656,22 @@ kbd {
   width: 8.6rem;
   height: 8.6rem;
   border-radius: 50%;
-  background: rgba(248, 250, 240, 0.5);
-  pointer-events: auto;
-  touch-action: none;
+  background: rgba(248, 250, 240, 0.35);
+  opacity: 0.7;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.touch-pad.held {
+  opacity: 1;
+}
+
+.touch-pad.running {
+  box-shadow: 0 0 0 4px var(--primary-container);
+}
+
+.touch-pad.running .touch-pad-knob {
+  background: var(--primary-container);
 }
 
 .touch-pad-knob {
@@ -653,7 +680,7 @@ kbd {
   border-radius: 50%;
   background: var(--surface);
   box-shadow: var(--shadow);
-  pointer-events: none;
+  will-change: transform;
 }
 
 /* Dialogs and sheets. No backdrop blur: it is costly over a live canvas on phones */
@@ -906,7 +933,7 @@ kbd {
 
 /* The dialogue sits where the controls were */
 .ui-stage:has(.dialogue) .hud-bottom,
-.ui-stage:has(.dialogue) .touch-pad {
+.ui-stage:has(.dialogue) .touch-zone {
   visibility: hidden;
 }
 
@@ -1307,6 +1334,36 @@ kbd {
   visibility: hidden;
 }
 
+.world-art img.pending {
+  visibility: hidden;
+}
+
+/* Shown while a world is being painted; only transforms keep moving while the page is busy */
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  background: var(--surface);
+  color: var(--primary);
+  pointer-events: auto;
+}
+
+.cover[hidden] {
+  display: none;
+}
+
+.cover img {
+  width: 5rem;
+  height: 5rem;
+  transform-origin: 50% 90%;
+  will-change: transform;
+  animation: sprout 0.7s ease-in-out infinite alternate;
+}
+
 /* Snackbars */
 .toast-stack {
   position: absolute;
@@ -1382,6 +1439,16 @@ kbd {
   from {
     opacity: 0;
     transform: scale(0.8);
+  }
+}
+
+@keyframes sprout {
+  from {
+    transform: rotate(-9deg) scale(0.94);
+  }
+
+  to {
+    transform: rotate(9deg) scale(1.04);
   }
 }
 

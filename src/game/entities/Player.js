@@ -1,5 +1,6 @@
 import Phaser from '../phaser.js';
 import { DEPTH } from '../config.js';
+import { LITE } from '../device.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 import { InventorySystem } from '../systems/InventorySystem.js';
 import { Footprints } from '../world/Footprints.js';
@@ -30,7 +31,7 @@ export class Player extends Phaser.GameObjects.Container {
     scene.add.existing(this);
 
     this.shadow = scene.add.ellipse(0, 0, 58, 20, 0x4a4058, 0.26);
-    this.sprite = new CartoonActor(scene, 0, 3, 'sprouty');
+    this.sprite = new CartoonActor(scene, 0, 3, 'sprouty', { fps: LITE ? 30 : 40, priority: true });
     this.add([this.shadow, this.sprite]);
 
     // Only the feet collide, so Sprouty can stand in front of and behind things
@@ -177,7 +178,9 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   update(dt, input) {
-    this.setDepth(DEPTH.ENTITY + this.y);
+    // Every change of depth re-sorts the whole display list
+    const depth = DEPTH.ENTITY + Math.round(this.y / 4) * 4;
+    if (depth !== this.depth) this.setDepth(depth);
 
     if (this.isActing) {
       this.halt();

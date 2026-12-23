@@ -1,6 +1,7 @@
 import Phaser from '../phaser.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { getTheme } from '../art/palette.js';
+import { getBackdrop } from '../art/objectTextures.js';
 import { CartoonActor } from '../entities/CartoonActor.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
@@ -24,9 +25,10 @@ export class MainMenuScene extends Phaser.Scene {
 
     // Island drifting in the mist, right of the menu
     this.cameras.main.setBackgroundColor(getTheme('farmland').seaMist);
-    const island = this.add.image(GAME_WIDTH / 2 + 260, GAME_HEIGHT / 2, 'farmland_full').setScale(1.95);
+    const art = getBackdrop(this.textures, 'farmland');
+    const island = this.add.image(GAME_WIDTH / 2 + 260, GAME_HEIGHT / 2, art).setScale(1.95);
     // Its mirror image carries the sea on to the left edge of wide screens
-    const sea = this.add.image(island.x - island.displayWidth + 1, island.y, 'farmland_full').setScale(1.95).setFlipX(true);
+    const sea = this.add.image(island.x - island.displayWidth + 1, island.y, art).setScale(1.95).setFlipX(true);
     this.hero = this.add.existing(new CartoonActor(this, island.x + 150, 715, 'sprouty', { resolution: 2 })).setScale(0.62);
     this.tweens.add({
       targets: [island, sea, this.hero],

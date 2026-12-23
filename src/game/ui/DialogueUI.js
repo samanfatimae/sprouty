@@ -36,11 +36,14 @@ export const DialogueUI = {
 
       UIManager.setModalContent('dialogue', html, (root) => {
         UIManager.bindClick(root.querySelector('#dlg-close-btn'), close);
-        UIManager.bindClick(root.querySelector('#dlg-next-btn'), () => {
+        const next = () => {
           if (isLast) return close();
           page += 1;
           renderPage();
-        });
+        };
+        // The whole box turns the page, not just its button
+        UIManager.bindClick(root.querySelector('#dlg-next-btn'), next);
+        UIManager.bindClick(root.querySelector('.dialogue'), next);
         UIManager.bindClick(root.querySelector('#dlg-shop-btn'), () => {
           UIManager.closeModal();
           onShop?.();

@@ -1,9 +1,11 @@
 import Phaser from '../phaser.js';
+import { getBackdrop } from '../art/objectTextures.js';
 import { addBackdrop } from '../ui/backdrop.js';
 import { coinChip, icon } from '../ui/components.js';
 import { WORLDS, getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
+import { enterWorld } from '../world/enterWorld.js';
 import { UIManager } from '../ui/UIManager.js';
 
 export class CompletionScene extends Phaser.Scene {
@@ -25,7 +27,7 @@ export class CompletionScene extends Phaser.Scene {
     const missions = getMissionsForWorld(this.worldId);
     const isFinalWorld = world.order === WORLDS.length;
 
-    addBackdrop(this, `${world.id}_full`, 0.75);
+    addBackdrop(this, getBackdrop(this.textures, world.id), 0.75);
 
     const next = this.newlyUnlockedWorld;
     const html = `
@@ -49,8 +51,7 @@ export class CompletionScene extends Phaser.Scene {
       const nextBtn = root.querySelector('#comp-next-world');
       if (nextBtn && this.newlyUnlockedWorld) {
         UIManager.bindClick(nextBtn, () => {
-          UIManager.closeModal();
-          this.scene.start('GameScene', { worldId: this.newlyUnlockedWorld.id });
+          enterWorld(this, next.id);
         });
       }
       UIManager.bindClick(root.querySelector('#comp-world-select'), () => {
@@ -58,8 +59,7 @@ export class CompletionScene extends Phaser.Scene {
         this.scene.start('WorldSelectionScene');
       });
       UIManager.bindClick(root.querySelector('#comp-stay'), () => {
-        UIManager.closeModal();
-        this.scene.start('GameScene', { worldId: this.worldId });
+        enterWorld(this, this.worldId);
       });
     });
   }

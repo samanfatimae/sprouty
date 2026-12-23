@@ -4,7 +4,8 @@ import { SaveSystem } from '../systems/SaveSystem.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
-import { getDioramaUrl } from '../art/landscape.js';
+import { getDioramaUrl, hasDiorama } from '../art/landscape.js';
+import { enterWorld } from '../world/enterWorld.js';
 import { UIManager } from '../ui/UIManager.js';
 import { coinChip, icon, iconButton, progress } from '../ui/components.js';
 
@@ -21,6 +22,24 @@ export class WorldSelectionScene extends Phaser.Scene {
     this.renderWorldSelect();
   }
 
+  /** Fills in the pictures one at a time, nearest first, so the screen opens and scrolls at once. */
+  paintPending(root, current) {
+    const cards = [...root.querySelectorAll('.world-card')];
+    const home = Math.max(0, cards.indexOf(current));
+    const queue = cards.map((card, i) => [Math.abs(i - home), card]).sort((a, b) => a[0] - b[0]).map(([, card]) => card);
+    const next = () => {
+      const card = queue.shift();
+      if (!card?.isConnected || !UIManager.coverEl.hidden) return;
+      const img = card.querySelector('img.pending');
+      if (img) {
+        img.src = getDioramaUrl(card.dataset.world);
+        img.classList.remove('pending');
+      }
+      setTimeout(next, img ? 60 : 0);
+    };
+    setTimeout(next, 60);
+  }
+
   renderWorldSelect() {
     const coins = EconomySystem.getCoins();
     const totalTrees = ProgressionSystem.getTotalCompletedTrees();
@@ -34,7 +53,7 @@ export class WorldSelectionScene extends Phaser.Scene {
       return `
         <button class="world-card ${unlocked ? '' : 'locked'}" data-world="${w.id}" aria-disabled="${!unlocked}">
           <span class="world-art">
-            <img src="${getDioramaUrl(w.id)}" alt="" />
+            <img ${hasDiorama(w.id) ? `src="${getDioramaUrl(w.id)}"` : 'class="pending"'} alt="" />
             ${completed || !unlocked ? `<i>${icon(completed ? 'check' : 'lock')}</i>` : ''}
           </span>
           <strong>${w.name}</strong>
@@ -81,10 +100,11 @@ export class WorldSelectionScene extends Phaser.Scene {
           }
           SaveSystem.state.currentWorldId = worldId;
           SaveSystem.markStarted();
-          UIManager.closeModal();
-          this.scene.start('GameScene', { worldId });
+          enterWorld(this, worldId);
         });
       });
+
+      this.paintPending(root, current);
     });
   }
 }
