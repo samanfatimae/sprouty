@@ -146,7 +146,7 @@ export const CONSUMABLE_SHOP_ITEMS = [
     name: 'Sturdy Wood Stakes',
     category: 'supplies',
     price: 18,
-    unlockWorld: 3,
+    unlockWorld: 2,
     grantAmount: 2,
     icon: './assets/icons/Resources/Wood_Log.svg',
     description: 'Pack of 2 timber stakes to support tall young trees against wind.'
