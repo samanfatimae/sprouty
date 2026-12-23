@@ -33,9 +33,7 @@ class UIManagerClass {
     this.hudEl.style.display = 'none';
 
     this.modalEl = document.createElement('div');
-    this.modalEl.style.position = 'absolute';
-    this.modalEl.style.inset = '0';
-    this.modalEl.style.pointerEvents = 'none';
+    this.modalEl.className = 'modal-layer';
 
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'toast-stack';
@@ -71,7 +69,7 @@ class UIManagerClass {
         x /= len;
         y /= len;
       }
-      knob.style.transform = `translate(${x * radius * 0.6}px, ${y * radius * 0.6}px)`;
+      knob.style.transform = `translate(${x * radius * 0.55}px, ${y * radius * 0.55}px)`;
       const inDeadZone = len < 0.2;
       this.touchInput.x = inDeadZone ? 0 : x;
       this.touchInput.y = inDeadZone ? 0 : y;
@@ -118,7 +116,6 @@ class UIManagerClass {
     this.activeModal = null;
     if (this.modalEl) {
       this.modalEl.innerHTML = '';
-      this.modalEl.style.pointerEvents = 'none';
     }
     this.gameCallbacks.onModalClosed?.();
   }
@@ -126,16 +123,22 @@ class UIManagerClass {
   setModalContent(name, html, onBind) {
     // Menus re-render in place, so only a change of modal counts as opening one
     if (AUDIBLE_MODALS.has(name) && name !== this.activeModal) AudioSystem.playOpen(name);
+    // Same menu, new state: no entrance animation, and keep the reader's place
+    const refreshed = name === this.activeModal;
+    const scroller = this.modalEl.querySelector('.sheet-body');
+    const { scrollTop = 0, dataset: { view } = {} } = scroller || {};
+    this.modalEl.classList.toggle('refreshed', refreshed);
     this.activeModal = name;
     this.modalEl.innerHTML = html;
-    this.modalEl.style.pointerEvents = 'auto';
+    const next = this.modalEl.querySelector('.sheet-body');
+    if (refreshed && next && next.dataset.view === view) next.scrollTop = scrollTop;
     onBind?.(this.modalEl);
   }
 
   toast(message, durationMs = 2400) {
     if (!this.toastEl) return;
     const pill = document.createElement('div');
-    pill.className = 'toast-pill';
+    pill.className = 'snackbar';
     pill.textContent = message;
     this.toastEl.appendChild(pill);
     setTimeout(() => {

@@ -1,5 +1,6 @@
 import { getPortraitUrl } from '../art/characters.js';
 import { UIManager } from './UIManager.js';
+import { icon, iconButton } from './components.js';
 import { WORLD_WIDTH, WORLD_HEIGHT } from '../config.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
@@ -15,98 +16,43 @@ export const MapUI = {
     const at = (x, y) => `left:${pct(x, WORLD_WIDTH)}%;top:${pct(y, WORLD_HEIGHT)}%;`;
 
     const pins = [];
-
-    // NPCs
-    for (const npc of world.npcs) {
+    const pin = (x, y, cls, title, content, label = '') =>
       pins.push(`
-        <div class="map-pin" style="${at(npc.x, npc.y)}" title="${npc.name}">
-          <div class="map-pin-badge" style="background:#dbe3e8;">
-            <img src="${getPortraitUrl(npc.spriteKey)}" alt="${npc.name}" />
-          </div>
-          <span class="map-pin-label">${npc.name.split(' ')[0]}</span>
-        </div>
-      `);
-    }
+        <div class="map-pin ${cls}" style="${at(x, y)}" title="${title}">
+          <span>${content}</span>${label ? `<small>${label}</small>` : ''}
+        </div>`);
+    const img = (src) => `<img src="${src}" alt="" />`;
 
-    // Water sources
     for (const ws of world.waterSources) {
-      pins.push(`
-        <div class="map-pin" style="${at(ws.x, ws.y)}" title="${ws.label}">
-          <div class="map-pin-badge" style="background:#cfdde2;">
-            <img src="./assets/icons/Resources/Water_Droplet.svg" alt="Water" />
-          </div>
-          <span class="map-pin-label">${ws.label}</span>
-        </div>
-      `);
+      pin(ws.x, ws.y, 'water', ws.label, img('./assets/icons/Resources/Water_Droplet.svg'));
     }
 
-    // Tree Plots
     for (const m of missions) {
       const prog = ProgressionSystem.getMissionProgress(m.id);
       const isActive = active?.id === m.id && !prog.completed;
-      const bg = prog.completed ? '#b9e58e' : isActive ? '#ffdc78' : '#f6f1ea';
-      const icon = prog.completed
-        ? m.stageArts[4]
-        : './assets/icons/Seeds_And_Plants/Soil.svg';
+      const cls = prog.completed ? 'grown' : isActive ? 'active' : 'plot';
+      pin(m.plotX, m.plotY, cls, `#${m.index} ${m.name}`, prog.completed ? icon('check') : m.index, isActive ? 'Plot' : '');
 
-      pins.push(`
-        <div class="map-pin" style="${at(m.plotX, m.plotY)}" title="#${m.index} ${m.name}">
-          <div class="map-pin-badge" style="background:${bg};">
-            <img src="${icon}" alt="${m.name}" />
-          </div>
-          <span class="map-pin-label">#${m.index} ${prog.completed ? '✓' : isActive ? 'Active' : 'Plot'}</span>
-        </div>
-      `);
-
-      // Show discovered seed location or clued seed location for active mission
-      if (isActive && (prog.clueFound || prog.seedCollected) && !prog.seedCollected) {
-        pins.push(`
-          <div class="map-pin" style="${at(m.seedLocation.x, m.seedLocation.y)}" title="Seed Clue: ${m.seedLocation.landmark}">
-            <div class="map-pin-badge" style="background:#cfe5de;">
-              <img src="${m.seedArt}" alt="Seed" />
-            </div>
-            <span class="map-pin-label">Seed Clue!</span>
-          </div>
-        `);
+      // The seed shows up once somebody has given its location away
+      if (isActive && prog.clueFound && !prog.seedCollected) {
+        pin(m.seedLocation.x, m.seedLocation.y, 'active', m.seedLocation.landmark, img(m.seedArt), 'Seed');
       }
     }
 
-    // Player pin
-    pins.push(`
-      <div class="map-pin" style="${at(player.x, player.y)}z-index:10;" title="Sprouty (You)">
-        <div class="map-pin-badge" style="background:var(--gold);transform:scale(1.15);">
-          <img src="${getPortraitUrl('sprouty')}" alt="Sprouty" />
-        </div>
-        <span class="map-pin-label" style="background:var(--coral);">YOU</span>
-      </div>
-    `);
+    for (const npc of world.npcs) {
+      pin(npc.x, npc.y, 'npc', npc.name, img(getPortraitUrl(npc.spriteKey)), npc.name.split(' ')[0]);
+    }
+
+    pin(player.x, player.y, 'you', 'You', img(getPortraitUrl('sprouty')), 'You');
 
     const html = `
-      <div class="modal-backdrop" id="map-backdrop">
-        <div class="sprout-card modal-box interactive">
-          <div class="modal-header">
-            <h2 class="modal-title">
-              <img src="./assets/icons/Navigation_Icons/World_Map.svg" alt="" />
-              <span>${world.name} — Explorer Map</span>
-            </h2>
-            <button class="sprout-btn sprout-icon-btn" id="map-close">
-              <img src="./assets/icons/Navigation_Icons/Close.svg" alt="Close" />
-            </button>
-          </div>
-          <div class="modal-body">
-            <div class="map-canvas-wrap">
-              <img class="map-bg" src="${mapImageUrl}" alt="${world.name}" />
-              ${pins.join('')}
-            </div>
-            <div class="map-legend">
-              <span>🟡 You (Sprouty)</span>
-              <span>🔵 NPCs & Shop</span>
-              <span>💧 Fresh Water Sources</span>
-              <span>🌱 Active / Completed Tree Plots</span>
-              <span>✨ Discovered Seed Clues</span>
-            </div>
-          </div>
-        </div>
+      <div class="scrim">
+        <section class="map" role="dialog" aria-label="Map of ${world.name}">
+          <img class="map-bg" src="${mapImageUrl}" alt="" />
+          ${pins.join('')}
+          <h2>${world.name}</h2>
+          ${iconButton('map-close', 'close', 'Close', 'tonal')}
+        </section>
       </div>
     `;
 

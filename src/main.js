@@ -1,5 +1,6 @@
 import Phaser from './game/phaser.js';
 import { GAME_WIDTH, GAME_HEIGHT } from './game/config.js';
+import { Fullscreen } from './game/ui/fullscreen.js';
 import { BootScene } from './game/scenes/BootScene.js';
 import { PreloadScene } from './game/scenes/PreloadScene.js';
 import { MainMenuScene } from './game/scenes/MainMenuScene.js';
@@ -42,8 +43,8 @@ const config = {
   height: GAME_HEIGHT,
   backgroundColor: '#4d97b8',
   scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.NO_CENTER // #game-container already centres the canvas
+    mode: Phaser.Scale.EXPAND, // full-bleed: wider phones see more world instead of side bars
+    autoCenter: Phaser.Scale.NO_CENTER
   },
   physics: {
     default: 'arcade',
@@ -63,4 +64,5 @@ const config = {
   ]
 };
 
+Fullscreen.init();
 new Phaser.Game(config);

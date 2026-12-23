@@ -6,6 +6,9 @@ import { SaveSystem } from '../systems/SaveSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 import { UIManager } from '../ui/UIManager.js';
 import { Modals } from '../ui/Modals.js';
+import { Fullscreen } from '../ui/fullscreen.js';
+import { centerStage } from '../ui/backdrop.js';
+import { icon, iconButton } from '../ui/components.js';
 
 export class MainMenuScene extends Phaser.Scene {
   constructor() {
@@ -17,12 +20,16 @@ export class MainMenuScene extends Phaser.Scene {
     UIManager.closeModal();
     AudioSystem.startMusic('menu');
 
-    // Island drifting in the mist, right of the menu card
+    centerStage(this);
+
+    // Island drifting in the mist, right of the menu
     this.cameras.main.setBackgroundColor(getTheme('farmland').seaMist);
     const island = this.add.image(GAME_WIDTH / 2 + 260, GAME_HEIGHT / 2, 'farmland_full').setScale(1.95);
+    // Its mirror image carries the sea on to the left edge of wide screens
+    const sea = this.add.image(island.x - island.displayWidth + 1, island.y, 'farmland_full').setScale(1.95).setFlipX(true);
     this.hero = this.add.existing(new CartoonActor(this, island.x + 150, 715, 'sprouty', { resolution: 2 })).setScale(0.62);
     this.tweens.add({
-      targets: [island, this.hero],
+      targets: [island, sea, this.hero],
       y: '+=8',
       duration: 3200,
       yoyo: true,
@@ -41,49 +48,19 @@ export class MainMenuScene extends Phaser.Scene {
 
   renderMenuUI() {
     const hasSave = SaveSystem.hasSavedGame();
-    const s = SaveSystem.state.settings;
 
     const html = `
-      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:3% 4%;pointer-events:auto;">
-        <div class="sprout-card" style="padding:28px 30px;width:min(92%, 32em);text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <img src="./assets/icons/Seeds_And_Plants/Sprout.svg" style="width:52px;height:52px;" alt="Sprouty" />
-            <h1 style="margin:0;font-family:var(--font-display);font-size:3.1em;letter-spacing:2px;color:var(--leaf-dark);">
-              SPROUTY
-            </h1>
-            <img src="./assets/icons/Seeds_And_Plants/Tree.svg" style="width:52px;height:52px;" alt="Tree" />
-          </div>
-          <p style="margin:0;font-weight:800;color:#75697c;font-size:1.05em;">
-            Explore 6 vibrant worlds, uncover hidden seeds, and grow 36 wondrous trees!
-          </p>
-
-          <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px;margin-top:6px;">
-            ${
-              hasSave
-                ? `<button class="sprout-btn sprout-btn-green" id="menu-continue" style="font-size:1.22em;">
-                     <img src="./assets/icons/Navigation_Icons/Play.svg" style="width:24px;height:24px;" alt="" />
-                     Continue Adventure
-                   </button>`
-                : ''
-            }
-            <button class="sprout-btn ${hasSave ? 'sprout-btn-gold' : 'sprout-btn-green'}" id="menu-play" style="font-size:1.18em;">
-              <img src="./assets/icons/Navigation_Icons/World_Map.svg" style="width:24px;height:24px;" alt="" />
-              ${hasSave ? 'New Game / Play Fresh' : 'Play Adventure'}
-            </button>
-            <button class="sprout-btn" id="menu-settings">
-              <img src="./assets/icons/Navigation_Icons/Settings.svg" style="width:22px;height:22px;" alt="" />
-              Settings
-            </button>
-          </div>
-
-          <div style="display:flex;gap:10px;margin-top:4px;flex-wrap:wrap;justify-content:center;">
-            <button class="sprout-btn" id="menu-sound-toggle" style="min-height:44px;font-size:0.9em;">
-              Sound: <strong>${s.soundEnabled ? 'ON' : 'OFF'}</strong>
-            </button>
-            <button class="sprout-btn" id="menu-music-toggle" style="min-height:44px;font-size:0.9em;">
-              Music: <strong>${s.musicEnabled ? 'ON' : 'OFF'}</strong>
-            </button>
-          </div>
+      <div class="menu">
+        <h1>Sprouty</h1>
+        ${
+          hasSave
+            ? `<button class="btn filled hero" id="menu-continue">${icon('play')}Continue</button>`
+            : `<button class="btn filled hero" id="menu-play">${icon('play')}Play</button>`
+        }
+        <div class="menu-row">
+          ${hasSave ? '<button class="btn surface" id="menu-play">New game</button>' : ''}
+          ${iconButton('menu-settings', 'settings', 'Settings', 'surface')}
+          ${Fullscreen.isAvailable() ? iconButton('menu-fullscreen', 'expand', 'Full screen (F)', 'surface') : ''}
         </div>
       </div>
     `;
@@ -105,7 +82,7 @@ export class MainMenuScene extends Phaser.Scene {
             SaveSystem.resetNewGame();
             UIManager.closeModal();
             this.scene.start('WorldSelectionScene');
-          });
+          }, () => this.renderMenuUI());
         } else {
           SaveSystem.markStarted();
           UIManager.closeModal();
@@ -113,19 +90,10 @@ export class MainMenuScene extends Phaser.Scene {
         }
       });
 
+      UIManager.bindClick(root.querySelector('#menu-fullscreen'), () => Fullscreen.toggle());
+
       UIManager.bindClick(root.querySelector('#menu-settings'), () => {
         Modals.openSettingsMenu(() => this.renderMenuUI());
-      });
-
-      UIManager.bindClick(root.querySelector('#menu-sound-toggle'), () => {
-        SaveSystem.updateSettings({ soundEnabled: !SaveSystem.state.settings.soundEnabled });
-        this.renderMenuUI();
-      });
-
-      UIManager.bindClick(root.querySelector('#menu-music-toggle'), () => {
-        SaveSystem.updateSettings({ musicEnabled: !SaveSystem.state.settings.musicEnabled });
-        AudioSystem.syncMusic();
-        this.renderMenuUI();
       });
     });
   }

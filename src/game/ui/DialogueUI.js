@@ -1,70 +1,50 @@
 import { getPortraitUrl } from '../art/characters.js';
 import { UIManager } from './UIManager.js';
+import { cookie, icon } from './components.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 
 export const DialogueUI = {
   open({ speaker, lines, opensShop = false, onShop = null, onClose = null }) {
     let page = 0;
 
+    const close = () => {
+      UIManager.closeModal();
+      onClose?.();
+    };
+
     const renderPage = () => {
-      const text = lines[page] || '';
       const isLast = page >= lines.length - 1;
       if (speaker.spriteKey) AudioSystem.playVoice(speaker.spriteKey);
       else AudioSystem.playSign();
 
       const html = `
-        <div class="dialogue-overlay" id="dialogue-backdrop">
-          <div class="sprout-card dialogue-box interactive">
-            <div class="dialogue-portrait">
-              <img src="${speaker.image || getPortraitUrl(speaker.spriteKey)}" alt="${speaker.name}" />
+        <div class="dialogue-overlay">
+          <section class="dialogue" role="dialog" aria-label="${speaker.name}">
+            ${cookie(speaker.image || getPortraitUrl(speaker.spriteKey), '')}
+            <div class="dialogue-text">
+              <h3>${speaker.name}${speaker.role ? `<small>${speaker.role}</small>` : ''}</h3>
+              <p>${lines[page] || ''}</p>
             </div>
-            <div class="dialogue-content">
-              <div class="dialogue-speaker">
-                <img src="./assets/icons/Gameplay_Actions/Talk.svg" style="width:18px;height:18px;" alt="" />
-                <span>${speaker.name}</span>
-                ${speaker.role ? `<span style="opacity:0.85;font-size:0.86em;">• ${speaker.role}</span>` : ''}
-              </div>
-              <p class="dialogue-text">${text}</p>
-              <div class="dialogue-actions">
-                ${
-                  opensShop
-                    ? `<button class="sprout-btn sprout-btn-gold" id="dlg-shop-btn">
-                         <img src="./assets/icons/Navigation_Icons/Shop.svg" style="width:22px;height:22px;" alt="" />
-                         Open Shop
-                       </button>`
-                    : ''
-                }
-                <button class="sprout-btn" id="dlg-close-btn">Close</button>
-                <button class="sprout-btn sprout-btn-green" id="dlg-next-btn">
-                  ${isLast ? 'Got it!' : 'Continue ▶'}
-                </button>
-              </div>
+            <div class="dialogue-actions">
+              ${opensShop ? `<button class="btn tonal" id="dlg-shop-btn">${icon('store')}Shop</button>` : ''}
+              ${isLast ? '' : '<button class="btn text" id="dlg-close-btn">Skip</button>'}
+              <button class="btn filled" id="dlg-next-btn">${isLast ? 'Got it' : `Next${icon('next')}`}</button>
             </div>
-          </div>
+          </section>
         </div>
       `;
 
       UIManager.setModalContent('dialogue', html, (root) => {
-        UIManager.bindClick(root.querySelector('#dlg-close-btn'), () => {
-          UIManager.closeModal();
-          onClose?.();
-        });
+        UIManager.bindClick(root.querySelector('#dlg-close-btn'), close);
         UIManager.bindClick(root.querySelector('#dlg-next-btn'), () => {
-          if (!isLast) {
-            page += 1;
-            renderPage();
-          } else {
-            UIManager.closeModal();
-            onClose?.();
-          }
+          if (isLast) return close();
+          page += 1;
+          renderPage();
         });
-        const shopBtn = root.querySelector('#dlg-shop-btn');
-        if (shopBtn) {
-          UIManager.bindClick(shopBtn, () => {
-            UIManager.closeModal();
-            onShop?.();
-          });
-        }
+        UIManager.bindClick(root.querySelector('#dlg-shop-btn'), () => {
+          UIManager.closeModal();
+          onShop?.();
+        });
       });
     };
 

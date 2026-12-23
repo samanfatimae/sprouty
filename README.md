@@ -39,10 +39,13 @@ npm run preview
 - **I**: Open / close Inventory
 - **J**: Open / close Adventure Journal
 - **M**: Open / close World Map
+- **F**: Full screen (also on the main menu and in settings)
 - **ESC**: Pause & Settings / close active modal
 
 ### Mobile Landscape
-- Automatic on-screen movement **joystick** and **Talk / Act** touch buttons. Can also be toggled anytime in **Pause & Settings**.
+- **Joystick** on the left to move; one **action button** on the right appears whenever something is in reach (talk, read, dig, water)
+- Tap the quest card for all steps, the coins for the shop, and the menu button for worlds and settings
+- The joystick can be set to Auto, On or Off in the pause menu
 
 ---
 
@@ -70,8 +73,8 @@ sprouty/
 │   └── assets/               # Organized SVG artwork (characters, environments, icons, trees, objects)
 ├── SPROUTY_ASSETS (3)/       # Original supplied asset archive
 └── src/
-    ├── main.js               # Phaser 3 entry point (1920x1080 FIT landscape)
-    ├── styles/main.css       # Hand-drawn indie UI styles & responsive HUD
+    ├── main.js               # Phaser 3 entry point (1920x1080 design area, expands to fill the screen)
+    ├── styles/main.css       # Material 3 Expressive tokens, components & HUD
     └── game/
         ├── config.js         # Resolution, world size, walkable bounds, trail & asset keys
         ├── data/             # Configurable worlds, 36 tree missions, quests & shop items
@@ -80,5 +83,5 @@ sprouty/
         ├── systems/          # Save, Progression, Farming, Inventory, Economy, Dialogue, Quest, Audio
         ├── art/              # Brush toolkit, plants, props, terrain & characters, all painted in code with random variants
         ├── world/            # TopDownMap: winding coast, trail, rivers, paths, scenery & solid colliders; Footprints
-        └── ui/               # HUD, DialogueUI, InventoryUI, ShopUI, JournalUI, MapUI, Modals
+        └── ui/               # HUD, DialogueUI, InventoryUI, ShopUI, JournalUI, MapUI, Modals, full screen, shared components
 ```

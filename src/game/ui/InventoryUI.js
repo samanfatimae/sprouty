@@ -1,6 +1,8 @@
 import { UIManager } from './UIManager.js';
+import { itemRow, segments, sheet } from './components.js';
 import { EQUIPMENT_CATALOG, RESOURCE_META } from '../data/items.js';
 import { TREE_MISSIONS } from '../data/trees.js';
+import { getWorldById } from '../data/worlds.js';
 import { InventorySystem } from '../systems/InventorySystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
@@ -20,14 +22,14 @@ export const InventoryUI = {
           if (!m) continue;
           const prog = ProgressionSystem.getMissionProgress(missionId);
           const planted = (prog.completedSteps || []).includes('plant');
-          cards.push(`
-            <div class="item-card ${planted ? 'owned' : ''}">
-              <img class="item-art" src="${m.seedArt}" alt="${m.seedName}" />
-              <div class="item-name">${m.seedName}</div>
-              <span class="qty-pill">${planted ? 'Planted ✓' : 'In Satchel (1)'}</span>
-              <div class="item-desc">For ${m.name} in ${m.worldId.replace('_', ' ')}.</div>
-            </div>
-          `);
+          cards.push(
+            itemRow({
+              art: m.seedArt,
+              name: m.seedName,
+              note: planted ? 'Planted' : 'Ready',
+              text: `For ${m.name}, ${getWorldById(m.worldId).name}`
+            })
+          );
         }
       }
 
@@ -36,20 +38,17 @@ export const InventoryUI = {
         for (const key of Object.keys(RESOURCE_META)) {
           const meta = RESOURCE_META[key];
           const count = InventorySystem.getResourceCount(key);
-          const isBoost = key === 'power_up';
-          cards.push(`
-            <div class="item-card">
-              <img class="item-art" src="${meta.icon}" alt="${meta.name}" />
-              <div class="item-name">${meta.name}</div>
-              <span class="qty-pill">Qty: ${count}</span>
-              <div class="item-desc">${meta.description}</div>
-              ${
-                isBoost
-                  ? `<button class="sprout-btn sprout-btn-gold inv-boost-btn" ${count <= 0 ? 'disabled' : ''}>Activate</button>`
-                  : ''
-              }
-            </div>
-          `);
+          const canBoost = key === 'power_up' && count > 0;
+          cards.push(
+            itemRow({
+              art: meta.icon,
+              name: meta.name,
+              note: `×${count}`,
+              text: meta.description,
+              cls: count ? '' : 'dim',
+              action: canBoost ? '<button class="btn filled inv-boost-btn">Use</button>' : ''
+            })
+          );
         }
       }
 
@@ -60,48 +59,27 @@ export const InventoryUI = {
           const owned = InventorySystem.hasEquipment(eq.id);
           if (!owned) continue;
           const isSelected = selected === eq.id;
-          cards.push(`
-            <div class="item-card ${isSelected ? 'owned' : ''}">
-              <img class="item-art" src="${eq.icon}" alt="${eq.name}" />
-              <div class="item-name">${eq.name}</div>
-              <span class="qty-pill">${isSelected ? 'Equipped' : 'Owned'}</span>
-              <div class="item-desc">${eq.description}</div>
-              <button class="sprout-btn ${isSelected ? 'sprout-btn-green' : ''} inv-equip-btn" data-tool="${eq.id}">
-                ${isSelected ? 'Active' : 'Equip'}
-              </button>
-            </div>
-          `);
+          cards.push(
+            itemRow({
+              art: eq.icon,
+              name: eq.name,
+              text: eq.description,
+              cls: isSelected ? 'selected' : '',
+              action: `<button class="btn ${isSelected ? 'filled' : 'tonal'} inv-equip-btn" data-tool="${eq.id}">${isSelected ? 'Equipped' : 'Equip'}</button>`
+            })
+          );
         }
       }
 
-      const html = `
-        <div class="modal-backdrop" id="inv-backdrop">
-          <div class="sprout-card modal-box interactive">
-            <div class="modal-header">
-              <h2 class="modal-title">
-                <img src="./assets/icons/UI_Icons/Inventory_Bag.svg" alt="" />
-                <span>Explorer Satchel & Inventory</span>
-              </h2>
-              <button class="sprout-btn sprout-icon-btn" id="inv-close">
-                <img src="./assets/icons/Navigation_Icons/Close.svg" alt="Close" />
-              </button>
-            </div>
-            <div class="modal-body">
-              <div class="tab-row">
-                <button class="sprout-btn ${tab === 'all' ? 'sprout-btn-green' : ''}" data-tab="all">All Items</button>
-                <button class="sprout-btn ${tab === 'seeds' ? 'sprout-btn-green' : ''}" data-tab="seeds">Seeds</button>
-                <button class="sprout-btn ${tab === 'resources' ? 'sprout-btn-green' : ''}" data-tab="resources">Resources</button>
-                <button class="sprout-btn ${tab === 'equipment' ? 'sprout-btn-green' : ''}" data-tab="equipment">Tools & Gear</button>
-              </div>
-              ${
-                cards.length
-                  ? `<div class="item-grid">${cards.join('')}</div>`
-                  : `<p style="text-align:center;font-weight:700;padding:24px;">No items in this category yet — explore the world!</p>`
-              }
-            </div>
-          </div>
-        </div>
-      `;
+      const html = sheet({
+        title: 'Inventory',
+        closeId: 'inv-close',
+        view: tab,
+        actions: segments('tab', [['all', 'All'], ['seeds', 'Seeds'], ['resources', 'Resources'], ['equipment', 'Tools']], tab),
+        body: cards.length
+          ? `<div class="item-grid">${cards.join('')}</div>`
+          : '<p class="empty">Nothing here yet. Seeds you find will show up here.</p>'
+      });
 
       UIManager.setModalContent('inventory', html, (root) => {
         UIManager.bindClick(root.querySelector('#inv-close'), () => UIManager.closeModal());

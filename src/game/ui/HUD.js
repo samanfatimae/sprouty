@@ -1,204 +1,174 @@
 import { UIManager } from './UIManager.js';
+import { COIN, icon, iconButton } from './components.js';
 import { EQUIPMENT_CATALOG } from '../data/items.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
 import { InventorySystem } from '../systems/InventorySystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 import { QuestSystem } from '../systems/QuestSystem.js';
-import { SaveSystem } from '../systems/SaveSystem.js';
+
+const RESOURCES = [
+  ['water', 'Water', 'Water_Droplet'],
+  ['fertilizer', 'Fertilizer', 'Fertilizer'],
+  ['wood', 'Wood', 'Wood_Log'],
+  ['stone', 'Stone', 'Stone']
+];
+
+const RING = 2 * Math.PI * 16;
 
 export const HUD = {
-  lastContextKey: '',
+  worldId: null,
+  context: null,
+  lastHtml: '',
+  lastContextId: null,
+  questOpen: false,
 
-  render(worldId, contextPrompt = null) {
+  render(worldId, context = null) {
     const el = UIManager.hudEl;
     if (!el) return;
+    this.worldId = worldId;
+    this.context = context;
 
-    const quest = QuestSystem.getCurrentHUDQuest(worldId);
-    const coins = EconomySystem.getCoins();
-    const water = InventorySystem.getResourceCount('water');
-    const fertilizer = InventorySystem.getResourceCount('fertilizer');
-    const wood = InventorySystem.getResourceCount('wood');
-    const stone = InventorySystem.getResourceCount('stone');
-    const powerSec = InventorySystem.getPowerUpRemainingSeconds();
-    const showTouch = UIManager.shouldShowTouchControls();
-
-    const ownedTools = EQUIPMENT_CATALOG.filter(
-      (eq) =>
-        InventorySystem.hasEquipment(eq.id) &&
-        eq.id !== 'water_tank' &&
-        eq.id !== 'tool_upgrade'
-    );
-    const selectedTool = InventorySystem.getSelectedTool();
-
-    const objHtml = quest
-      ? quest.objectives
-          .slice(0, 5)
-          .map((o, idx, arr) => {
-            const isFirstPending = !o.done && arr.findIndex((x) => !x.done) === idx;
-            const cls = o.done ? 'done' : isFirstPending ? 'active' : '';
-            return `<li class="${cls}"><span class="hud-obj-dot">${o.done ? '✓' : ''}</span><span>${o.text}</span></li>`;
-          })
-          .join('')
-      : '<li>All trees grown!</li>';
-
-    const questTitle = quest
-      ? `${quest.mission.name} (${quest.completedCount}/${quest.totalCount} Trees)`
-      : 'World Complete!';
-
-    const hotbarHtml = ownedTools
-      .slice(0, 8)
-      .map(
-        (tool, i) => `
-      <button class="tool-slot ${selectedTool === tool.id ? 'selected' : ''}" data-tool="${tool.id}" title="${tool.name}">
-        <span class="slot-num">${i + 1}</span>
-        <img src="${tool.icon}" alt="${tool.name}" />
-      </button>
-    `
-      )
-      .join('');
-
-    const promptHtml = contextPrompt
-      ? `
-      <button class="context-prompt interactive" id="hud-context-btn" title="Press ${contextPrompt.key || 'E'}">
-        ${contextPrompt.icon ? `<img src="${contextPrompt.icon}" alt="" />` : ''}
-        <span>${contextPrompt.label}</span>
-        <span class="key-chip">${contextPrompt.key || 'E'}</span>
-      </button>
-    `
-      : '';
-
-    el.innerHTML = `
+    const touch = UIManager.shouldShowTouchControls();
+    const html = `
       <div class="hud-top">
-        <div class="sprout-panel hud-quest-box">
-          <div class="hud-world-pill">
-            <img src="./assets/icons/Seeds_And_Plants/Tree.svg" alt="" style="width:16px;height:16px;" />
-            <span>${quest ? quest.world.name : ''}</span>
+        ${this.questHtml(QuestSystem.getCurrentHUDQuest(worldId))}
+        <div class="hud-status">
+          <div class="toolbar">
+            <button class="chip chip-gold" id="hud-btn-shop" aria-label="Shop" title="Shop">
+              <img src="${COIN}" alt="Coins" />${EconomySystem.getCoins()}
+            </button>
+            ${iconButton('hud-btn-inventory', 'bag', 'Inventory (I)')}
+            ${iconButton('hud-btn-journal', 'book', 'Journal (J)')}
+            ${iconButton('hud-btn-map', 'map', 'Map (M)')}
+            ${iconButton('hud-btn-pause', 'menu', 'Menu (ESC)')}
           </div>
-          <h3 class="hud-mission-title">
-            <img src="./assets/icons/Gameplay_Actions/Quest.svg" alt="" style="width:20px;height:20px;" />
-            <span>${questTitle}</span>
-          </h3>
-          <ul class="hud-objectives">${objHtml}</ul>
-        </div>
-
-        <div class="hud-top-right">
-          <div class="hud-bar-row">
-            <div class="coin-badge" title="Coins">
-              <img src="./assets/icons/Resources/Coin.svg" alt="Coins" />
-              <span>${coins}</span>
-            </div>
-            <button class="sprout-btn sprout-icon-btn" id="hud-btn-inventory" title="Inventory (I)">
-              <img src="./assets/icons/UI_Icons/Inventory_Bag.svg" alt="Inventory" />
-            </button>
-            <button class="sprout-btn sprout-icon-btn" id="hud-btn-journal" title="Journal (J)">
-              <img src="./assets/icons/Navigation_Icons/Journal.svg" alt="Journal" />
-            </button>
-            <button class="sprout-btn sprout-icon-btn" id="hud-btn-map" title="World Map (M)">
-              <img src="./assets/icons/Navigation_Icons/World_Map.svg" alt="Map" />
-            </button>
-            <button class="sprout-btn sprout-icon-btn" id="hud-btn-shop" title="Equipment Shop">
-              <img src="./assets/icons/Navigation_Icons/Shop.svg" alt="Shop" />
-            </button>
-            <button class="sprout-btn sprout-icon-btn" id="hud-btn-worlds" title="World Selection">
-              <img src="./assets/icons/Navigation_Icons/Home.svg" alt="Worlds" />
-            </button>
-            <button class="sprout-btn sprout-icon-btn" id="hud-btn-pause" title="Pause & Settings (ESC)">
-              <img src="./assets/icons/Navigation_Icons/Pause.svg" alt="Pause" />
-            </button>
+          <div class="hud-resources">
+            <span class="chip chip-boost" id="hud-boost" hidden></span>
+            ${this.resourcesHtml()}
           </div>
-
-          <div class="sprout-panel resource-strip">
-            <span class="res-pill" title="Water">
-              <img src="./assets/icons/Resources/Water_Droplet.svg" alt="Water" /> ${water}
-            </span>
-            <span class="res-pill" title="Fertilizer">
-              <img src="./assets/icons/Resources/Fertilizer.svg" alt="Fertilizer" /> ${fertilizer}
-            </span>
-            <span class="res-pill" title="Wood Logs">
-              <img src="./assets/icons/Resources/Wood_Log.svg" alt="Wood" /> ${wood}
-            </span>
-            <span class="res-pill" title="Garden Stone">
-              <img src="./assets/icons/Resources/Stone.svg" alt="Stone" /> ${stone}
-            </span>
-          </div>
-
-          ${
-            powerSec > 0
-              ? `<div class="powerup-banner"><img src="./assets/icons/Resources/Power_Up.svg" style="width:18px;height:18px;" alt="" /> Sprout Surge: ${powerSec}s</div>`
-              : ''
-          }
         </div>
       </div>
-
       <div class="hud-bottom">
-        <div class="${showTouch ? 'touch-pad-spacer' : ''}"></div>
-
-        <div class="hud-center-controls">
-          ${promptHtml}
-          <div class="sprout-panel tool-hotbar">${hotbarHtml}</div>
-        </div>
-
-        ${
-          showTouch
-            ? `
-          <div class="touch-cluster">
-            <button class="touch-btn touch-btn-interact" id="touch-interact" aria-label="Interact">
-              <img src="./assets/icons/Gameplay_Actions/Interact.svg" alt="" />
-              <span>TALK</span>
-            </button>
-            <button class="touch-btn touch-btn-action" id="touch-action" aria-label="Farm Action">
-              <img src="./assets/icons/Gameplay_Actions/Plant.svg" alt="" />
-              <span>ACT</span>
-            </button>
-          </div>
-        `
-            : '<div></div>'
-        }
+        ${this.toolsHtml(touch)}
+        ${this.actionHtml(touch)}
       </div>
     `;
 
-    // Bind top bar buttons
-    UIManager.bindClick(el.querySelector('#hud-btn-inventory'), () => UIManager.gameCallbacks.openInventory?.());
-    UIManager.bindClick(el.querySelector('#hud-btn-journal'), () => UIManager.gameCallbacks.openJournal?.());
-    UIManager.bindClick(el.querySelector('#hud-btn-map'), () => UIManager.gameCallbacks.openMap?.());
-    UIManager.bindClick(el.querySelector('#hud-btn-shop'), () => UIManager.gameCallbacks.openShop?.());
-    UIManager.bindClick(el.querySelector('#hud-btn-worlds'), () => UIManager.gameCallbacks.goWorldSelect?.());
-    UIManager.bindClick(el.querySelector('#hud-btn-pause'), () => UIManager.gameCallbacks.openPause?.());
+    // Rebuilding the markup under a finger would swallow the tap, so only do it when something changed
+    if (html !== this.lastHtml || !el.firstChild) {
+      this.lastHtml = html;
+      el.innerHTML = html;
+      this.bind(el, touch);
+      if (context?.id !== this.lastContextId) el.querySelector('#hud-action')?.classList.add('enter');
+    }
+    this.lastContextId = context?.id ?? null;
 
-    // Tool selection
+    const boost = InventorySystem.getPowerUpRemainingSeconds();
+    const boostEl = el.querySelector('#hud-boost');
+    boostEl.hidden = boost <= 0;
+    boostEl.textContent = `Surge ${boost}s`;
+
+    UIManager.syncTouchPad();
+  },
+
+  questHtml(quest) {
+    if (!quest) {
+      return `<div class="quest"><div class="quest-head"><span class="quest-ring done">${icon('check')}</span><span class="quest-now"><small>World complete</small>Every tree is grown</span></div></div>`;
+    }
+    const { objectives, mission } = quest;
+    const done = objectives.filter((o) => o.done).length;
+    const current = objectives.find((o) => !o.done);
+    const steps = objectives
+      .map((o) => `<li class="${o.done ? 'done' : o === current ? 'active' : ''}"><i>${o.done ? icon('check') : ''}</i>${o.text}</li>`)
+      .join('');
+    return `
+      <div class="quest ${this.questOpen ? 'open' : ''}">
+        <button class="quest-head" id="hud-quest" aria-expanded="${this.questOpen}">
+          <span class="quest-ring">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <circle cx="20" cy="20" r="16" />
+              <circle class="value" cx="20" cy="20" r="16" stroke-dasharray="${(done / objectives.length) * RING} ${RING}" ${done ? '' : 'visibility="hidden"'} />
+            </svg>
+            ${done}/${objectives.length}
+          </span>
+          <span class="quest-now"><small>${mission.name}</small>${this.questOpen ? `Tree ${quest.completedCount + 1} of ${quest.totalCount}` : current?.text ?? 'Done'}</span>
+          ${icon('chevron')}
+        </button>
+        ${this.questOpen ? `<ul class="steps">${steps}</ul>` : ''}
+      </div>`;
+  },
+
+  // Water is always worth knowing; the rest appear once there is something to count
+  resourcesHtml() {
+    const held = RESOURCES.map(([key, name, file]) => [name, file, InventorySystem.getResourceCount(key), key]).filter(
+      ([, , count, key]) => count > 0 || key === 'water'
+    );
+    return `<span class="chip">${held
+      .map(([name, file, count]) => `<span title="${name}"><img src="./assets/icons/Resources/${file}.svg" alt="${name}" />${count}</span>`)
+      .join('')}</span>`;
+  },
+
+  toolsHtml(touch) {
+    const selected = InventorySystem.getSelectedTool();
+    const tools = EQUIPMENT_CATALOG.filter(
+      (eq) => InventorySystem.hasEquipment(eq.id) && eq.id !== 'water_tank' && eq.id !== 'tool_upgrade'
+    ).slice(0, 8);
+    return `<div class="toolbar tools">${tools
+      .map(
+        (tool, i) => `
+        <button class="tool-slot ${selected === tool.id ? 'selected' : ''}" data-tool="${tool.id}" aria-label="${tool.name}" title="${tool.name}">
+          <img src="${tool.icon}" alt="" />${touch || i > 5 ? '' : `<kbd>${i + 1}</kbd>`}
+        </button>`
+      )
+      .join('')}</div>`;
+  },
+
+  // One button for whatever is in reach: talking, reading, digging, watering
+  actionHtml(touch) {
+    const { context } = this;
+    if (!context) return '';
+    return `
+      <button class="fab ${touch ? 'fab-touch' : ''}" id="hud-action">
+        ${context.icon ? `<img src="${context.icon}" alt="" />` : ''}
+        <span>${context.label}</span>
+        ${touch ? '' : `<kbd>${context.key === 'SPACE' ? 'Space' : context.key || 'E'}</kbd>`}
+      </button>`;
+  },
+
+  bind(el, touch) {
+    const calls = {
+      '#hud-btn-inventory': 'openInventory',
+      '#hud-btn-journal': 'openJournal',
+      '#hud-btn-map': 'openMap',
+      '#hud-btn-shop': 'openShop',
+      '#hud-btn-pause': 'openPause'
+    };
+    for (const [selector, name] of Object.entries(calls)) {
+      UIManager.bindClick(el.querySelector(selector), () => UIManager.gameCallbacks[name]?.());
+    }
+
+    UIManager.bindClick(el.querySelector('#hud-quest'), () => {
+      this.questOpen = !this.questOpen;
+      this.render(this.worldId, this.context);
+    });
+
     el.querySelectorAll('.tool-slot').forEach((btn) => {
       UIManager.bindClick(btn, () => {
-        const toolId = btn.getAttribute('data-tool');
-        InventorySystem.selectTool(toolId);
+        InventorySystem.selectTool(btn.dataset.tool);
         AudioSystem.playSelectTool();
-        this.render(worldId, contextPrompt);
+        this.render(this.worldId, this.context);
       });
     });
 
-    // Context prompt click
-    const ctxBtn = el.querySelector('#hud-context-btn');
-    if (ctxBtn && contextPrompt?.onTrigger) {
-      UIManager.bindClick(ctxBtn, () => contextPrompt.onTrigger());
-    }
-
-    UIManager.syncTouchPad();
-
-    // Touch controls tap handlers
-    if (showTouch) {
-      const tInteract = el.querySelector('#touch-interact');
-      if (tInteract) {
-        tInteract.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          UIManager.touchInput.interactJustPressed = true;
-        });
-      }
-      const tAction = el.querySelector('#touch-action');
-      if (tAction) {
-        tAction.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          UIManager.touchInput.actionJustPressed = true;
-        });
-      }
+    const action = el.querySelector('#hud-action');
+    if (touch) {
+      // Fires on touch-down and is picked up by the next game update, so it works mid-walk
+      action?.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        UIManager.touchInput.actionJustPressed = true;
+      });
+    } else {
+      UIManager.bindClick(action, () => this.context?.onTrigger?.());
     }
   }
 };

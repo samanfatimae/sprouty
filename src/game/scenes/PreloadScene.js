@@ -1,6 +1,7 @@
 import Phaser from '../phaser.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { loadRestyledSvg } from '../art/palette.js';
+import { centerStage } from '../ui/backdrop.js';
 import { createObjectTextures } from '../art/objectTextures.js';
 
 export class PreloadScene extends Phaser.Scene {
@@ -9,34 +10,27 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload() {
-    // Quiet, misty loading screen
-    this.cameras.main.setBackgroundColor('#4d97b8');
+    // Quiet loading screen: a name and a thin bar
+    this.cameras.main.setBackgroundColor('#f8faf0');
+    centerStage(this);
 
-    const box = this.add.graphics();
-    box.fillStyle(0xf6f1ea, 1);
-    box.fillRoundedRect(GAME_WIDTH / 2 - 320, GAME_HEIGHT / 2 - 70, 640, 140, 8);
-
-    const title = this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 24, 'Growing Sprouty’s Worlds...', {
+    this.add
+      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 60, 'Sprouty', {
         fontFamily: 'Nunito, sans-serif',
-        fontSize: '34px',
-        color: '#4a4058'
+        fontSize: '110px',
+        fontStyle: '800',
+        color: '#3b6b1c'
       })
       .setOrigin(0.5);
 
-    const barBg = this.add.graphics();
-    barBg.fillStyle(0xddd5d3, 1);
-    barBg.fillRoundedRect(GAME_WIDTH / 2 - 250, GAME_HEIGHT / 2 + 16, 500, 32, 16);
-
-    const barFill = this.add.graphics();
-    this.load.on('progress', (val) => {
-      barFill.clear();
-      barFill.fillStyle(0x6fae45, 1);
-      if (val > 0.02) {
-        barFill.fillRoundedRect(GAME_WIDTH / 2 - 246, GAME_HEIGHT / 2 + 20, 492 * val, 24, 12);
-      }
-      title.setText(`Growing Sprouty’s Worlds... ${Math.round(val * 100)}%`);
-    });
+    const bar = this.add.graphics();
+    const drawBar = (val) => {
+      bar.clear();
+      bar.fillStyle(0xe1e4d9, 1).fillRoundedRect(GAME_WIDTH / 2 - 240, GAME_HEIGHT / 2 + 50, 480, 16, 8);
+      bar.fillStyle(0x3b6b1c, 1).fillRoundedRect(GAME_WIDTH / 2 - 240, GAME_HEIGHT / 2 + 50, Math.max(16, 480 * val), 16, 8);
+    };
+    drawBar(0);
+    this.load.on('progress', drawBar);
 
     // Characters, trees, scenery and pickups are painted in code (see art/); only plain icons are loaded
     const icons = [

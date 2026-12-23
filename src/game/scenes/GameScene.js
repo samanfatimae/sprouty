@@ -141,11 +141,6 @@ export class GameScene extends Phaser.Scene {
         if (UIManager.isModalOpen()) return;
         ShopUI.open(() => this.refreshHUD(true));
       },
-      goWorldSelect: () => {
-        UIManager.closeModal();
-        UIManager.showHUD(false);
-        this.scene.start('WorldSelectionScene');
-      },
       openPause: () => {
         if (UIManager.isModalOpen()) return;
         Modals.openPause({
@@ -157,6 +152,10 @@ export class GameScene extends Phaser.Scene {
             } else {
               UIManager.toast('Current world missions are already completed!');
             }
+          },
+          onWorlds: () => {
+            UIManager.showHUD(false);
+            this.scene.start('WorldSelectionScene');
           },
           onMainMenu: () => {
             UIManager.showHUD(false);
