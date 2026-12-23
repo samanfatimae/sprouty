@@ -71,10 +71,6 @@ class AudioSystemClass {
     this.playTone({ freq: 140 + Math.random() * 35, endFreq: 90, duration: 0.05, type: 'triangle', volume: 0.045 });
   }
 
-  playJump() {
-    this.playTone({ freq: 280, endFreq: 490, duration: 0.14, type: 'sine', volume: 0.1 });
-  }
-
   playCollect() {
     this.playTone({ freq: 587, duration: 0.09, type: 'sine', volume: 0.11, delay: 0 });
     this.playTone({ freq: 880, duration: 0.14, type: 'sine', volume: 0.11, delay: 0.07 });

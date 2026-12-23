@@ -1,7 +1,8 @@
 import Phaser from '../phaser.js';
-import { GAME_WIDTH, GAME_HEIGHT, WORLD_WIDTH, GROUND_Y } from '../config.js';
+import { WORLD_WIDTH, WORLD_HEIGHT, PLAY_BOUNDS, DEPTH, getTrailY } from '../config.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
+import { TopDownMap } from '../world/TopDownMap.js';
 import { Player } from '../entities/Player.js';
 import { NPC } from '../entities/NPC.js';
 import { Animal } from '../entities/Animals.js';
@@ -39,22 +40,25 @@ export class GameScene extends Phaser.Scene {
     this.worldData = getWorldById(this.worldId);
     this.missions = getMissionsForWorld(this.worldId);
 
-    this.physics.world.setBounds(0, 0, WORLD_WIDTH, GAME_HEIGHT);
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, GAME_HEIGHT);
+    this.physics.world.setBounds(
+      PLAY_BOUNDS.left,
+      PLAY_BOUNDS.top,
+      PLAY_BOUNDS.right - PLAY_BOUNDS.left,
+      PLAY_BOUNDS.bottom - PLAY_BOUNDS.top
+    );
+    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     this.cameras.main.setBackgroundColor(this.worldData.skyTint);
 
     AudioSystem.startMusic(this.worldData.musicKey);
 
-    this.buildEnvironment();
-    this.buildPhysicsGroundAndPlatforms();
-    this.buildWorldObjects();
+    this.map = new TopDownMap(this, this.worldData, this.missions);
+    this.buildWaterSources();
     this.buildEntities();
 
-    this.player = new Player(this, 190, GROUND_Y);
-    this.physics.add.collider(this.player, this.groundBody);
-    this.physics.add.collider(this.player, this.platformGroup);
+    this.player = new Player(this, 190, getTrailY(190));
+    this.physics.add.collider(this.player, this.map.solids);
 
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.1, 0, 80);
+    this.cameras.main.startFollow(this.player, true, 0.12, 0.12, 0, 50);
 
     // Keyboard bindings
     this.cursors = this.input.keyboard.createCursorKeys();
@@ -62,6 +66,7 @@ export class GameScene extends Phaser.Scene {
       a: Phaser.Input.Keyboard.KeyCodes.A,
       d: Phaser.Input.Keyboard.KeyCodes.D,
       w: Phaser.Input.Keyboard.KeyCodes.W,
+      s: Phaser.Input.Keyboard.KeyCodes.S,
       e: Phaser.Input.Keyboard.KeyCodes.E,
       space: Phaser.Input.Keyboard.KeyCodes.SPACE,
       shift: Phaser.Input.Keyboard.KeyCodes.SHIFT,
@@ -85,83 +90,21 @@ export class GameScene extends Phaser.Scene {
     this.refreshHUD(true);
   }
 
-  buildEnvironment() {
-    const id = this.worldData.id;
-
-    // Layer 1 Sky (fixed/slow parallax, spans viewport cleanly)
-    this.add
-      .image(GAME_WIDTH / 2, GAME_HEIGHT / 2, `${id}_l1`)
-      .setScrollFactor(0.05, 1)
-      .setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
-      .setDepth(0);
-
-    // Layer 2 Distant Background (2 mirrored tiles cover 3840px smoothly)
-    this.add.image(960, 540, `${id}_l2`).setScrollFactor(0.32, 1).setDepth(1);
-    this.add.image(2880, 540, `${id}_l2`).setFlipX(true).setScrollFactor(0.32, 1).setDepth(1);
-
-    // Layer 3 Middle Ground
-    this.add.image(960, 540, `${id}_l3`).setScrollFactor(0.65, 1).setDepth(2);
-    this.add.image(2880, 540, `${id}_l3`).setFlipX(true).setScrollFactor(0.65, 1).setDepth(2);
-
-    // Layer 5 Ground Platform (1:1 world coordinates, mirrored seamlessly at x=1920)
-    this.add.image(960, 540, `${id}_l5`).setDepth(3);
-    this.add.image(2880, 540, `${id}_l5`).setFlipX(true).setDepth(3);
-
-    // Layer 4 Foreground plants (subtle depth)
-    this.add.image(960, 540, `${id}_l4`).setDepth(4);
-    this.add.image(2880, 540, `${id}_l4`).setFlipX(true).setDepth(4);
-
-    // Layer 6 Decorative objects
-    this.add.image(960, 540, `${id}_l6`).setDepth(5);
-    this.add.image(2880, 540, `${id}_l6`).setFlipX(true).setDepth(5);
-  }
-
-  buildPhysicsGroundAndPlatforms() {
-    // Ground floor static collider matching GROUND_Y
-    this.groundBody = this.physics.add.staticGroup();
-    const floor = this.add.rectangle(WORLD_WIDTH / 2, GROUND_Y + 98, WORLD_WIDTH, 196, 0x000000, 0);
-    this.physics.add.existing(floor, true);
-    this.groundBody.add(floor);
-
-    // One-way elevated platforms so player can walk under them and jump onto them!
-    this.platformGroup = this.physics.add.staticGroup();
-    for (const plat of this.worldData.platforms) {
-      const sprite = this.add.image(plat.x, plat.y, plat.key).setOrigin(0.5, 0.28).setDepth(9);
-      const collider = this.add.rectangle(plat.x, plat.y + 8, plat.width - 36, 22, 0x000000, 0);
-      this.physics.add.existing(collider, true);
-      collider.body.checkCollision.down = false;
-      collider.body.checkCollision.left = false;
-      collider.body.checkCollision.right = false;
-      this.platformGroup.add(collider);
-    }
-  }
-
-  buildWorldObjects() {
-    // Decorative props
-    for (const prop of this.worldData.props) {
-      this.add
-        .image(prop.x, prop.y + 8, prop.key)
-        .setOrigin(0.5, 0.96)
-        .setScale(prop.scale || 1)
-        .setDepth(10);
-    }
-
-    // Interactive Water Sources
+  buildWaterSources() {
     this.waterNodes = this.worldData.waterSources.map((ws) => {
-      const sprite = this.add.image(ws.x, GROUND_Y + 12, ws.key).setOrigin(0.5, 0.85).setScale(0.75).setDepth(11);
       const badge = this.add
-        .image(ws.x, GROUND_Y - 54, 'icon_water')
-        .setDisplaySize(32, 32)
-        .setDepth(12);
+        .image(ws.x, ws.y - 12, 'icon_water')
+        .setDisplaySize(36, 36)
+        .setDepth(DEPTH.FLAT);
       this.tweens.add({
         targets: badge,
-        y: GROUND_Y - 62,
+        y: ws.y - 24,
         duration: 1100,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.easeInOut'
       });
-      return { ...ws, sprite, badge };
+      return { ...ws, badge };
     });
   }
 
@@ -185,7 +128,7 @@ export class GameScene extends Phaser.Scene {
       },
       openMap: () => {
         if (UIManager.isModalOpen()) return;
-        MapUI.open(this.worldId, this.player.x);
+        MapUI.open(this.worldId, this.player, this.map.getThumbnailUrl());
       },
       openShop: () => {
         if (UIManager.isModalOpen()) return;
@@ -236,7 +179,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (UIManager.isModalOpen()) {
-      this.player.body.setVelocityX(0);
+      this.player.halt();
       return;
     }
 
@@ -275,14 +218,15 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Combine keyboard & mobile touch input
+    const { cursors, keys } = this;
+    const right = cursors.right.isDown || keys.d.isDown;
+    const left = cursors.left.isDown || keys.a.isDown;
+    const down = cursors.down.isDown || keys.s.isDown;
+    const up = cursors.up.isDown || keys.w.isDown;
     const input = {
-      left: this.cursors.left.isDown || this.keys.a.isDown || UIManager.touchInput.left,
-      right: this.cursors.right.isDown || this.keys.d.isDown || UIManager.touchInput.right,
-      jump:
-        Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
-        Phaser.Input.Keyboard.JustDown(this.keys.w) ||
-        UIManager.touchInput.jump,
-      run: this.keys.shift.isDown
+      x: Number(right) - Number(left) || UIManager.touchInput.x,
+      y: Number(down) - Number(up) || UIManager.touchInput.y,
+      run: keys.shift.isDown
     };
 
     this.player.update(dt, input);
@@ -319,20 +263,20 @@ export class GameScene extends Phaser.Scene {
   checkAutoCollectibles() {
     for (const c of this.collectibles) {
       if (c.collected) continue;
-      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y - 50, c.x, c.y);
-      if (dist < 64) {
+      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y - 20, c.x, c.y);
+      if (dist < 58) {
         if (c.collect()) {
-          if (c.data.type === 'coin') {
-            EconomySystem.addCoins(c.data.amount);
+          if (c.info.type === 'coin') {
+            EconomySystem.addCoins(c.info.amount);
             AudioSystem.playCoin();
-            this.spawnFloatingText(c.x, c.y - 20, `+${c.data.amount} Coins`, '#f6c83d');
+            this.spawnFloatingText(c.x, c.y - 20, `+${c.info.amount} Coins`, '#f6c83d');
           } else {
-            InventorySystem.addResource(c.data.type, c.data.amount);
+            InventorySystem.addResource(c.info.type, c.info.amount);
             AudioSystem.playCollect();
             this.spawnFloatingText(
               c.x,
               c.y - 20,
-              `+${c.data.amount} ${c.data.type.replace('_', ' ')}`,
+              `+${c.info.amount} ${c.info.type.replace('_', ' ')}`,
               '#6fe0c8'
             );
           }
@@ -347,9 +291,9 @@ export class GameScene extends Phaser.Scene {
     const activeProg = active ? ProgressionSystem.getMissionProgress(active.id) : null;
 
     for (const npc of this.npcs) {
-      if (npc.data.opensShop) {
+      if (npc.info.opensShop) {
         npc.setBadge('shop');
-      } else if (active && active.clueGiverId === npc.data.id && !activeProg.seedCollected) {
+      } else if (active && active.clueGiverId === npc.info.id && !activeProg.seedCollected) {
         npc.setBadge('clue');
       } else {
         npc.setBadge(null);
@@ -357,7 +301,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     for (const animal of this.animals) {
-      const hasClue = Boolean(active && active.clueGiverId === animal.data.id && !activeProg.seedCollected);
+      const hasClue = Boolean(active && active.clueGiverId === animal.info.id && !activeProg.seedCollected);
       animal.setHasClue(hasClue);
     }
 
@@ -366,21 +310,19 @@ export class GameScene extends Phaser.Scene {
     }
 
     for (const spot of this.hiddenSeeds) {
-      const dist = Math.abs(this.player.x - spot.x) + Math.abs(this.player.y - spot.y) * 0.6;
-      spot.refreshState(dist < 155);
+      const dist = Phaser.Math.Distance.BetweenPoints(this.player, spot);
+      spot.refreshState(dist < 170);
     }
   }
 
+  // The closest thing in reach wins; a hidden seed always takes priority
   computeNearestContext() {
-    const px = this.player.x;
-    const py = this.player.y;
+    const distanceTo = (o) => Phaser.Math.Distance.BetweenPoints(this.player, o);
 
     // 1. Check Hidden Seed Spot for active mission first!
     for (const spot of this.hiddenSeeds) {
       if (!spot.visible) continue;
-      const dx = Math.abs(px - spot.x);
-      const dy = Math.abs(py - spot.y);
-      if (dx < 85 && dy < 95) {
+      if (distanceTo(spot) < 95) {
         return {
           id: `seed_${spot.mission.id}`,
           label: `Discover ${spot.mission.seedName}`,
@@ -391,104 +333,110 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 2. Check Active Tree Plot (or any plot nearby)
+    const candidates = [
+      ...this.treePlots.map((o) => ({ o, reach: 125, build: () => this.plotContext(o) })),
+      ...this.waterNodes.map((o) => ({ o, reach: 190, build: () => this.waterContext(o) })),
+      ...this.npcs.map((o) => ({ o, reach: 110, build: () => this.npcContext(o) })),
+      ...this.animals.map((o) => ({ o, reach: 105, build: () => this.animalContext(o) }))
+    ];
+
+    // Compare relative to reach so a wide pond doesn't lose or win unfairly
+    let best = null;
+    let bestScore = 1;
+    for (const c of candidates) {
+      const score = distanceTo(c.o) / c.reach;
+      if (score < bestScore) {
+        best = c;
+        bestScore = score;
+      }
+    }
+    return best ? best.build() : null;
+  }
+
+  plotContext(plot) {
     const active = ProgressionSystem.getActiveMission(this.worldId);
-    for (const plot of this.treePlots) {
-      if (Math.abs(px - plot.x) < 92 && Math.abs(py - GROUND_Y) < 85) {
-        const prog = ProgressionSystem.getMissionProgress(plot.mission.id);
-        if (prog.completed) {
-          return {
-            id: `plot_done_${plot.mission.id}`,
-            label: `${plot.mission.name} (Fully Grown ✓)`,
-            icon: './assets/icons/Gameplay_Actions/Objective_Completed.svg',
-            key: 'E',
-            onTrigger: () => UIManager.toast(`${plot.mission.name} is flourishing!`)
-          };
-        }
-        if (active && plot.mission.id === active.id) {
-          const prompt = FarmingSystem.getActionPrompt(plot.mission);
-          return {
-            id: `plot_${plot.mission.id}_${prompt.step}`,
-            label: prompt.label,
-            icon: prompt.icon,
-            key: 'SPACE',
-            onTrigger: () => this.handlePlotAction(plot, prompt)
-          };
-        }
-        return {
-          id: `plot_locked_${plot.mission.id}`,
-          label: `Grow ${active ? active.name : 'previous tree'} first (#${plot.mission.index})`,
-          icon: './assets/icons/Navigation_Icons/Lock.svg',
-          key: 'E',
-          onTrigger: () =>
-            UIManager.toast(`Complete #${active.index} ${active.name} before this plot!`)
-        };
-      }
+    const prog = ProgressionSystem.getMissionProgress(plot.mission.id);
+    if (prog.completed) {
+      return {
+        id: `plot_done_${plot.mission.id}`,
+        label: `${plot.mission.name} (Fully Grown ✓)`,
+        icon: './assets/icons/Gameplay_Actions/Objective_Completed.svg',
+        key: 'E',
+        onTrigger: () => UIManager.toast(`${plot.mission.name} is flourishing!`)
+      };
     }
-
-    // 3. Check Water Sources
-    for (const ws of this.waterNodes) {
-      if (Math.abs(px - ws.x) < 110 && Math.abs(py - GROUND_Y) < 80) {
-        const gain = InventorySystem.hasEquipment('water_tank') ? 4 : 2;
-        return {
-          id: `water_${ws.id}`,
-          label: `Collect Fresh Water (+${gain})`,
-          icon: './assets/icons/Resources/Water_Droplet.svg',
-          key: 'E',
-          onTrigger: () => {
-            this.player.playActionPose('water', 380);
-            InventorySystem.addResource('water', gain);
-            AudioSystem.playWater();
-            this.spawnFloatingText(ws.x, GROUND_Y - 70, `+${gain} Water`, '#5bb8e8');
-            this.refreshHUD(true);
-          }
-        };
-      }
+    if (active && plot.mission.id === active.id) {
+      const prompt = FarmingSystem.getActionPrompt(plot.mission);
+      return {
+        id: `plot_${plot.mission.id}_${prompt.step}`,
+        label: prompt.label,
+        icon: prompt.icon,
+        key: 'SPACE',
+        onTrigger: () => this.handlePlotAction(plot, prompt)
+      };
     }
+    return {
+      id: `plot_locked_${plot.mission.id}`,
+      label: `Grow ${active ? active.name : 'previous tree'} first (#${plot.mission.index})`,
+      icon: './assets/icons/Navigation_Icons/Lock.svg',
+      key: 'E',
+      onTrigger: () => UIManager.toast(`Complete #${active.index} ${active.name} before this plot!`)
+    };
+  }
 
-    // 4. Check NPCs
-    for (const npc of this.npcs) {
-      if (Math.abs(px - npc.x) < 95 && Math.abs(py - GROUND_Y) < 90) {
-        return {
-          id: `npc_${npc.data.id}`,
-          label: `Talk to ${npc.data.name}`,
-          icon: './assets/icons/Gameplay_Actions/Talk.svg',
-          key: 'E',
-          onTrigger: () => {
-            npc.facePlayer(this.player.x);
-            this.player.playActionPose('interact', 300);
-            const dlg = DialogueSystem.buildDialogueForCharacter(npc.data, this.worldData);
-            DialogueUI.open({
-              ...dlg,
-              onShop: () => ShopUI.open(() => this.refreshHUD(true)),
-              onClose: () => this.refreshHUD(true)
-            });
-          }
-        };
+  waterContext(ws) {
+    const gain = InventorySystem.hasEquipment('water_tank') ? 4 : 2;
+    return {
+      id: `water_${ws.id}`,
+      label: `Collect Fresh Water (+${gain})`,
+      icon: './assets/icons/Resources/Water_Droplet.svg',
+      key: 'E',
+      onTrigger: () => {
+        this.player.faceTowards(ws);
+        this.player.playActionPose('water', 380);
+        InventorySystem.addResource('water', gain);
+        AudioSystem.playWater();
+        this.spawnFloatingText(ws.x, ws.y - 50, `+${gain} Water`, '#5bb8e8');
+        this.refreshHUD(true);
       }
-    }
+    };
+  }
 
-    // 5. Check Animals
-    for (const animal of this.animals) {
-      if (Math.abs(px - animal.x) < 88 && Math.abs(py - GROUND_Y) < 90) {
-        return {
-          id: `animal_${animal.data.id}`,
-          label: `Greet ${animal.data.name}`,
-          icon: './assets/icons/Gameplay_Actions/Talk.svg',
-          key: 'E',
-          onTrigger: () => {
-            animal.facePlayer(this.player.x);
-            const dlg = DialogueSystem.buildDialogueForCharacter(animal.data, this.worldData);
-            DialogueUI.open({
-              ...dlg,
-              onClose: () => this.refreshHUD(true)
-            });
-          }
-        };
+  npcContext(npc) {
+    return {
+      id: `npc_${npc.info.id}`,
+      label: `Talk to ${npc.info.name}`,
+      icon: './assets/icons/Gameplay_Actions/Talk.svg',
+      key: 'E',
+      onTrigger: () => {
+        npc.facePlayer(this.player.x);
+        this.player.faceTowards(npc);
+        this.player.playActionPose('interact', 300);
+        const dlg = DialogueSystem.buildDialogueForCharacter(npc.info, this.worldData);
+        DialogueUI.open({
+          ...dlg,
+          onShop: () => ShopUI.open(() => this.refreshHUD(true)),
+          onClose: () => this.refreshHUD(true)
+        });
       }
-    }
+    };
+  }
 
-    return null;
+  animalContext(animal) {
+    return {
+      id: `animal_${animal.info.id}`,
+      label: `Greet ${animal.info.name}`,
+      icon: './assets/icons/Gameplay_Actions/Talk.svg',
+      key: 'E',
+      onTrigger: () => {
+        animal.facePlayer(this.player.x);
+        const dlg = DialogueSystem.buildDialogueForCharacter(animal.info, this.worldData);
+        DialogueUI.open({
+          ...dlg,
+          onClose: () => this.refreshHUD(true)
+        });
+      }
+    };
   }
 
   handleSeedDiscovery(mission) {
@@ -522,6 +470,7 @@ export class GameScene extends Phaser.Scene {
     const speedFactor =
       (InventorySystem.hasEquipment('tool_upgrade') ? 0.6 : 1.0) *
       (InventorySystem.isPowerUpActive() ? 0.65 : 1.0);
+    this.player.faceTowards(plot);
     this.player.playActionPose(meta.pose, Math.round(450 * speedFactor));
 
     if (res.step === 'dig' || res.step === 'till' || res.step === 'clear') {
@@ -533,12 +482,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     plot.refreshVisuals(true);
-    this.spawnSparkles(plot.x, GROUND_Y - 40, 0x9bd05f);
+    this.spawnSparkles(plot.x, plot.y - 40, 0x9bd05f);
     this.refreshHUD(true);
 
     if (res.completionResult) {
       AudioSystem.playTreeGrow();
-      this.spawnSparkles(plot.x, GROUND_Y - 120, 0xf6c83d);
+      this.spawnSparkles(plot.x, plot.y - 120, 0xf6c83d);
       const cr = res.completionResult;
 
       this.time.delayedCall(520, () => {
@@ -569,7 +518,7 @@ export class GameScene extends Phaser.Scene {
         strokeThickness: 5
       })
       .setOrigin(0.5)
-      .setDepth(40);
+      .setDepth(DEPTH.EFFECTS);
 
     this.tweens.add({
       targets: t,
@@ -583,7 +532,7 @@ export class GameScene extends Phaser.Scene {
 
   spawnSparkles(x, y, color = 0xf6c83d) {
     for (let i = 0; i < 10; i++) {
-      const dot = this.add.circle(x, y, 6 + Math.random() * 5, color).setDepth(35);
+      const dot = this.add.circle(x, y, 6 + Math.random() * 5, color).setDepth(DEPTH.EFFECTS);
       const angle = (Math.PI * 2 * i) / 10;
       const dist = 36 + Math.random() * 44;
       this.tweens.add({

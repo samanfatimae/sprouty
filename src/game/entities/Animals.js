@@ -1,11 +1,11 @@
 import Phaser from '../phaser.js';
-import { GROUND_Y } from '../config.js';
+import { DEPTH } from '../config.js';
 
 export class Animal extends Phaser.GameObjects.Container {
   constructor(scene, data) {
-    super(scene, data.x, GROUND_Y);
+    super(scene, data.x, data.y);
     scene.add.existing(this);
-    this.data = data;
+    this.info = data;
     this.homeX = data.x;
 
     this.shadow = scene.add.ellipse(0, 2, 54, 14, 0x231f20, 0.18);
@@ -13,10 +13,10 @@ export class Animal extends Phaser.GameObjects.Container {
 
     this.sprite = scene.add.image(0, 4, data.spriteKey);
     this.sprite.setOrigin(0.5, 0.92);
-    this.sprite.setScale(0.36);
+    this.sprite.setScale(0.3);
     this.add(this.sprite);
 
-    this.badge = scene.add.image(0, -104, 'icon_clue').setDisplaySize(28, 28).setVisible(false);
+    this.badge = scene.add.image(0, -90, 'icon_clue').setDisplaySize(28, 28).setVisible(false);
     this.add(this.badge);
 
     // Distinct personality behaviors so animals don't all behave identically
@@ -56,8 +56,8 @@ export class Animal extends Phaser.GameObjects.Container {
       // steady turtle wobble
       scene.tweens.add({
         targets: this.sprite,
-        scaleX: 0.37,
-        scaleY: 0.35,
+        scaleX: 0.31,
+        scaleY: 0.29,
         duration: 1500,
         yoyo: true,
         repeat: -1,
@@ -65,13 +65,13 @@ export class Animal extends Phaser.GameObjects.Container {
       });
     }
 
-    this.setDepth(17);
+    this.setDepth(DEPTH.ENTITY + data.y);
   }
 
   setHasClue(hasClue) {
     this.badge.setVisible(hasClue);
     if (hasClue) {
-      this.badge.y = -104 + Math.sin(this.scene.time.now * 0.005) * 4;
+      this.badge.y = -90 + Math.sin(this.scene.time.now * 0.005) * 4;
     }
   }
 

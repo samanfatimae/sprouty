@@ -1,23 +1,24 @@
 import { UIManager } from './UIManager.js';
-import { WORLD_WIDTH } from '../config.js';
+import { WORLD_WIDTH, WORLD_HEIGHT } from '../config.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 
 export const MapUI = {
-  open(worldId, playerX) {
+  open(worldId, player, mapImageUrl) {
     const world = getWorldById(worldId);
     const missions = getMissionsForWorld(worldId);
     const active = ProgressionSystem.getActiveMission(worldId);
 
-    const toPct = (x) => Math.max(4, Math.min(96, (x / WORLD_WIDTH) * 100));
+    const pct = (v, size) => Math.max(5, Math.min(95, (v / size) * 100));
+    const at = (x, y) => `left:${pct(x, WORLD_WIDTH)}%;top:${pct(y, WORLD_HEIGHT)}%;`;
 
     const pins = [];
 
     // NPCs
     for (const npc of world.npcs) {
       pins.push(`
-        <div class="map-pin" style="left:${toPct(npc.x)}%;top:36%;" title="${npc.name}">
+        <div class="map-pin" style="${at(npc.x, npc.y)}" title="${npc.name}">
           <div class="map-pin-badge" style="background:#dff2ff;">
             <img src="${npc.portrait}" alt="${npc.name}" />
           </div>
@@ -29,7 +30,7 @@ export const MapUI = {
     // Water sources
     for (const ws of world.waterSources) {
       pins.push(`
-        <div class="map-pin" style="left:${toPct(ws.x)}%;top:55%;" title="${ws.label}">
+        <div class="map-pin" style="${at(ws.x, ws.y)}" title="${ws.label}">
           <div class="map-pin-badge" style="background:#cfefff;">
             <img src="./assets/icons/Resources/Water_Droplet.svg" alt="Water" />
           </div>
@@ -48,7 +49,7 @@ export const MapUI = {
         : './assets/icons/Seeds_And_Plants/Soil.svg';
 
       pins.push(`
-        <div class="map-pin" style="left:${toPct(m.plotX)}%;top:72%;" title="#${m.index} ${m.name}">
+        <div class="map-pin" style="${at(m.plotX, m.plotY)}" title="#${m.index} ${m.name}">
           <div class="map-pin-badge" style="background:${bg};">
             <img src="${icon}" alt="${m.name}" />
           </div>
@@ -59,7 +60,7 @@ export const MapUI = {
       // Show discovered seed location or clued seed location for active mission
       if (isActive && (prog.clueFound || prog.seedCollected) && !prog.seedCollected) {
         pins.push(`
-          <div class="map-pin" style="left:${toPct(m.seedLocation.x)}%;top:22%;" title="Seed Clue: ${m.seedLocation.landmark}">
+          <div class="map-pin" style="${at(m.seedLocation.x, m.seedLocation.y)}" title="Seed Clue: ${m.seedLocation.landmark}">
             <div class="map-pin-badge" style="background:#b7fff0;">
               <img src="${m.seedArt}" alt="Seed" />
             </div>
@@ -71,15 +72,13 @@ export const MapUI = {
 
     // Player pin
     pins.push(`
-      <div class="map-pin" style="left:${toPct(playerX)}%;top:54%;z-index:10;" title="Sprouty (You)">
+      <div class="map-pin" style="${at(player.x, player.y)}z-index:10;" title="Sprouty (You)">
         <div class="map-pin-badge" style="background:var(--gold);transform:scale(1.15);">
           <img src="./assets/characters/Main_Character/Sprouty_Front.svg" alt="Sprouty" />
         </div>
         <span class="map-pin-label" style="background:var(--coral);">YOU</span>
       </div>
     `);
-
-    const bgUrl = `./assets/environments/${world.envFolder}/${world.envPrefix}_Background_Full.svg`;
 
     const html = `
       <div class="modal-backdrop" id="map-backdrop">
@@ -95,8 +94,7 @@ export const MapUI = {
           </div>
           <div class="modal-body">
             <div class="map-canvas-wrap">
-              <img class="map-bg" src="${bgUrl}" alt="${world.name}" />
-              <div class="map-track"></div>
+              <img class="map-bg" src="${mapImageUrl}" alt="${world.name}" />
               ${pins.join('')}
             </div>
             <div class="map-legend">

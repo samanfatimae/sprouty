@@ -1,6 +1,6 @@
-# SPROUTY — 2D Adventure Farming Game
+# SPROUTY — 2D Top-Down Adventure Farming Game
 
-A colourful, relaxing 2D adventure, exploration, and farming game built with **Phaser 3**, **JavaScript**, **Vite**, and **LocalStorage**. Explore 6 illustrated worlds, follow NPC & animal clues, discover hidden seeds, gather resources, upgrade farming equipment, and grow 36 unique trees!
+A colourful, relaxing 2D top-down adventure, exploration, and farming game built with **Phaser 3**, **JavaScript**, **Vite**, and **LocalStorage**. Explore 6 illustrated worlds, follow NPC & animal clues, discover hidden seeds, gather resources, upgrade farming equipment, and grow 36 unique trees!
 
 ---
 
@@ -31,9 +31,8 @@ npm run preview
 ## Controls
 
 ### Desktop
-- **A / D** or **Left / Right Arrow**: Walk left / right
+- **W / A / S / D** or **Arrow keys**: Walk in 8 directions
 - **Shift**: Run faster
-- **W** or **Up Arrow**: Jump onto elevated platforms
 - **E**: Interact (talk to NPCs/animals, discover hidden seeds, collect water)
 - **Space**: Contextual farming action on the active tree plot
 - **1 – 6**: Quick-select owned equipment
@@ -43,7 +42,7 @@ npm run preview
 - **ESC**: Pause & Settings / close active modal
 
 ### Mobile Landscape
-- Automatic on-screen **Left / Right / Jump** and **Talk / Act** touch buttons (48–68dp). Can also be toggled anytime in **Pause & Settings**.
+- Automatic on-screen movement **joystick** and **Talk / Act** touch buttons. Can also be toggled anytime in **Pause & Settings**.
 
 ---
 
@@ -74,10 +73,11 @@ sprouty/
     ├── main.js               # Phaser 3 entry point (1920x1080 FIT landscape)
     ├── styles/main.css       # Hand-drawn indie UI styles & responsive HUD
     └── game/
-        ├── config.js         # Resolution, world width, ground & asset keys
+        ├── config.js         # Resolution, world size, walkable bounds, trail & asset keys
         ├── data/             # Configurable worlds, 36 tree missions, quests & shop items
         ├── entities/         # Player, NPC, Animals, TreePlot, Collectible & HiddenSeedSpot
         ├── scenes/           # Boot, Preload, MainMenu, WorldSelection, Game, Shop, Completion
         ├── systems/          # Save, Progression, Farming, Inventory, Economy, Dialogue, Quest, Audio
+        ├── world/            # TopDownMap: ground painting, scenery & solid colliders
         └── ui/               # HUD, DialogueUI, InventoryUI, ShopUI, JournalUI, MapUI, Modals
 ```

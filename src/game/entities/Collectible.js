@@ -1,4 +1,5 @@
 import Phaser from '../phaser.js';
+import { DEPTH } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 
@@ -15,7 +16,7 @@ export class Collectible extends Phaser.GameObjects.Container {
   constructor(scene, data) {
     super(scene, data.x, data.y);
     scene.add.existing(this);
-    this.data = data;
+    this.info = data;
     this.collected = SaveSystem.state.collectedNodes.includes(data.id);
 
     const tex = COLLECTIBLE_TEXTURE_MAP[data.type] || 'icon_coin';
@@ -34,7 +35,7 @@ export class Collectible extends Phaser.GameObjects.Container {
       ease: 'Sine.easeInOut'
     });
 
-    this.setDepth(16);
+    this.setDepth(DEPTH.ENTITY + data.y);
     if (this.collected) {
       this.setVisible(false);
     }
@@ -43,8 +44,8 @@ export class Collectible extends Phaser.GameObjects.Container {
   collect() {
     if (this.collected) return false;
     this.collected = true;
-    if (!SaveSystem.state.collectedNodes.includes(this.data.id)) {
-      SaveSystem.state.collectedNodes.push(this.data.id);
+    if (!SaveSystem.state.collectedNodes.includes(this.info.id)) {
+      SaveSystem.state.collectedNodes.push(this.info.id);
       SaveSystem.save();
     }
 
@@ -87,7 +88,7 @@ export class HiddenSeedSpot extends Phaser.GameObjects.Container {
       ease: 'Sine.easeInOut'
     });
 
-    this.setDepth(22);
+    this.setDepth(DEPTH.ENTITY + mission.seedLocation.y + 20);
     this.refreshState(false);
   }
 

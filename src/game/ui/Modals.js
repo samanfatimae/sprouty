@@ -1,3 +1,4 @@
+import { getRegionName } from '../config.js';
 import { UIManager } from './UIManager.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
@@ -15,7 +16,7 @@ export const Modals = {
           <h2 style="margin:0;font-family:var(--font-display);font-size:1.6em;">${mission.seedName}</h2>
           <p style="margin:0;font-weight:700;line-height:1.45;">
             You discovered the hidden seed for <strong>${mission.name}</strong>!
-            Added to your Satchel & Journal. Head to the soil plot near x ≈ ${mission.plotX} to grow it!
+            Added to your Satchel & Journal. Head to its soil plot (${getRegionName(mission.plotX, mission.plotY)}) to grow it!
           </p>
           <button class="sprout-btn sprout-btn-green" id="seed-ok-btn">Awesome!</button>
         </div>

@@ -1,12 +1,19 @@
 import Phaser from '../phaser.js';
-import { GROUND_Y } from '../config.js';
+import { DEPTH } from '../config.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 
 export class TreePlot extends Phaser.GameObjects.Container {
   constructor(scene, mission) {
-    super(scene, mission.plotX, GROUND_Y);
+    super(scene, mission.plotX, mission.plotY);
     scene.add.existing(this);
     this.mission = mission;
+
+    // Tilled bed, drawn flat on the ground so Sprouty can stand on it
+    this.bed = scene.add.graphics({ x: mission.plotX, y: mission.plotY }).setDepth(DEPTH.FLAT);
+    this.bed.fillStyle(0x6b4428, 1).fillRoundedRect(-88, -44, 176, 92, 22);
+    this.bed.lineStyle(4, 0x231f20, 1).strokeRoundedRect(-88, -44, 176, 92, 22);
+    this.bed.lineStyle(4, 0x4f3019, 0.8);
+    for (const fy of [-22, 2, 26]) this.bed.lineBetween(-68, fy, 68, fy);
 
     // Base soil patch indicator
     this.soilIcon = scene.add.image(0, 4, 'icon_soil').setDisplaySize(96, 60).setOrigin(0.5, 0.85);
@@ -34,7 +41,7 @@ export class TreePlot extends Phaser.GameObjects.Container {
     this.add(this.marker);
 
     this.label = scene.add
-      .text(0, 26, `#${mission.index} ${mission.name}`, {
+      .text(0, 66, `#${mission.index} ${mission.name}`, {
         fontFamily: 'Fredoka, sans-serif',
         fontSize: '15px',
         fontStyle: 'bold',
@@ -45,7 +52,7 @@ export class TreePlot extends Phaser.GameObjects.Container {
       .setOrigin(0.5);
     this.add(this.label);
 
-    this.setDepth(15);
+    this.setDepth(DEPTH.ENTITY + mission.plotY);
     this.refreshVisuals(false);
   }
 

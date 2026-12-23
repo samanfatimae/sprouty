@@ -1,3 +1,4 @@
+import { getRegionName } from '../config.js';
 import { UIManager } from './UIManager.js';
 import { WORLDS, getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
@@ -100,7 +101,7 @@ export const JournalUI = {
                         </button>
                         ${
                           showHint
-                            ? `<p style="margin:8px 0 0 0;padding:8px 10px;background:#eef9e7;border:2px solid var(--ink);border-radius:10px;font-size:0.88em;font-weight:700;">${active.hintText}</p>`
+                            ? `<p style="margin:8px 0 0 0;padding:8px 10px;background:#eef9e7;border:2px solid var(--ink);border-radius:10px;font-size:0.88em;font-weight:700;">${active.hintText} (${getRegionName(active.seedLocation.x, active.seedLocation.y)})</p>`
                             : ''
                         }
                       </div>

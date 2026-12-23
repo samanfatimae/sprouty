@@ -130,23 +130,7 @@ export const HUD = {
       </div>
 
       <div class="hud-bottom">
-        ${
-          showTouch
-            ? `
-          <div class="touch-cluster">
-            <button class="touch-btn" id="touch-left" aria-label="Move Left">
-              <img src="./assets/icons/Navigation_Icons/Back.svg" alt="Left" />
-            </button>
-            <button class="touch-btn" id="touch-right" aria-label="Move Right">
-              <img src="./assets/icons/Navigation_Icons/Back.svg" alt="Right" style="transform:scaleX(-1)" />
-            </button>
-            <button class="touch-btn" id="touch-jump" aria-label="Jump">
-              <img src="./assets/icons/Gameplay_Actions/Jump.svg" alt="Jump" />
-            </button>
-          </div>
-        `
-            : '<div></div>'
-        }
+        <div class="${showTouch ? 'touch-pad-spacer' : ''}"></div>
 
         <div class="hud-center-controls">
           ${promptHtml}
@@ -195,31 +179,10 @@ export const HUD = {
       UIManager.bindClick(ctxBtn, () => contextPrompt.onTrigger());
     }
 
-    // Touch controls hold / tap handlers
+    UIManager.syncTouchPad();
+
+    // Touch controls tap handlers
     if (showTouch) {
-      const bindHold = (selector, prop) => {
-        const btn = el.querySelector(selector);
-        if (!btn) return;
-        const down = (e) => {
-          e.preventDefault();
-          UIManager.touchInput[prop] = true;
-          btn.classList.add('pressed');
-        };
-        const up = (e) => {
-          e.preventDefault();
-          UIManager.touchInput[prop] = false;
-          btn.classList.remove('pressed');
-        };
-        btn.addEventListener('pointerdown', down);
-        btn.addEventListener('pointerup', up);
-        btn.addEventListener('pointerleave', up);
-        btn.addEventListener('pointercancel', up);
-      };
-
-      bindHold('#touch-left', 'left');
-      bindHold('#touch-right', 'right');
-      bindHold('#touch-jump', 'jump');
-
       const tInteract = el.querySelector('#touch-interact');
       if (tInteract) {
         tInteract.addEventListener('pointerdown', (e) => {

@@ -521,6 +521,32 @@ body {
   color: #fff;
 }
 
+.touch-pad,
+.touch-pad-spacer {
+  width: 132px;
+  height: 132px;
+}
+
+.touch-pad {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: rgba(255, 248, 236, 0.6);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-pad-knob {
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: var(--gold);
+  pointer-events: none;
+}
+
 /* Modals & Panels */
 .modal-backdrop {
   position: absolute;
@@ -766,8 +792,9 @@ body {
 /* Map */
 .map-canvas-wrap {
   position: relative;
-  width: 100%;
-  height: 300px;
+  width: min(100%, 100vh);
+  aspect-ratio: 9 / 5;
+  margin: 0 auto;
   border: 3px solid var(--ink);
   border-radius: 18px;
   overflow: hidden;
@@ -779,18 +806,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  opacity: 0.72;
-}
-
-.map-track {
-  position: absolute;
-  left: 4%;
-  right: 4%;
-  bottom: 24%;
-  height: 8px;
-  background: rgba(35, 31, 32, 0.25);
-  border-radius: 999px;
+  object-fit: fill;
 }
 
 .map-pin {

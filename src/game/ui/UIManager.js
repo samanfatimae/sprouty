@@ -10,9 +10,8 @@ class UIManagerClass {
     this.toastEl = null;
     this.activeModal = null; // 'dialogue' | 'inventory' | 'shop' | 'journal' | 'map' | 'pause' | 'discovery' | 'tree_complete' | 'world_complete' | 'settings'
     this.touchInput = {
-      left: false,
-      right: false,
-      jump: false,
+      x: 0, // analog stick, -1..1
+      y: 0,
       interactJustPressed: false,
       actionJustPressed: false
     };
@@ -39,9 +38,62 @@ class UIManagerClass {
     this.toastEl.className = 'toast-stack';
 
     this.stage.appendChild(this.hudEl);
+    this.stage.appendChild(this.createTouchPad());
     this.stage.appendChild(this.modalEl);
     this.stage.appendChild(this.toastEl);
     this.root.appendChild(this.stage);
+  }
+
+  // Lives outside the HUD markup, which is re-rendered while a finger is still down
+  createTouchPad() {
+    const pad = document.createElement('div');
+    pad.className = 'touch-pad';
+    pad.setAttribute('aria-label', 'Move');
+    pad.style.display = 'none';
+    const knob = document.createElement('div');
+    knob.className = 'touch-pad-knob';
+    pad.appendChild(knob);
+    this.touchPadEl = pad;
+    this.touchKnob = knob;
+
+    let activePointer = null;
+    const move = (e) => {
+      if (e.pointerId !== activePointer) return;
+      const rect = pad.getBoundingClientRect();
+      const radius = rect.width / 2;
+      let x = (e.clientX - rect.left - radius) / radius;
+      let y = (e.clientY - rect.top - radius) / radius;
+      const len = Math.hypot(x, y);
+      if (len > 1) {
+        x /= len;
+        y /= len;
+      }
+      knob.style.transform = `translate(${x * radius * 0.6}px, ${y * radius * 0.6}px)`;
+      const inDeadZone = len < 0.2;
+      this.touchInput.x = inDeadZone ? 0 : x;
+      this.touchInput.y = inDeadZone ? 0 : y;
+    };
+    const end = (e) => {
+      if (e.pointerId !== activePointer) return;
+      activePointer = null;
+      this.resetTouchInput();
+    };
+    pad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      activePointer = e.pointerId;
+      pad.setPointerCapture(e.pointerId);
+      move(e);
+    });
+    pad.addEventListener('pointermove', move);
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+    return pad;
+  }
+
+  syncTouchPad() {
+    const visible = this.hudEl.style.display !== 'none' && this.shouldShowTouchControls();
+    this.touchPadEl.style.display = visible ? 'block' : 'none';
+    if (!visible) this.resetTouchInput();
   }
 
   setGameCallbacks(callbacks) {
@@ -51,6 +103,7 @@ class UIManagerClass {
   showHUD(visible) {
     if (!this.hudEl) return;
     this.hudEl.style.display = visible ? 'flex' : 'none';
+    this.syncTouchPad();
   }
 
   isModalOpen() {
@@ -99,9 +152,9 @@ class UIManagerClass {
   }
 
   resetTouchInput() {
-    this.touchInput.left = false;
-    this.touchInput.right = false;
-    this.touchInput.jump = false;
+    this.touchInput.x = 0;
+    this.touchInput.y = 0;
+    if (this.touchKnob) this.touchKnob.style.transform = '';
     this.touchInput.interactJustPressed = false;
     this.touchInput.actionJustPressed = false;
   }

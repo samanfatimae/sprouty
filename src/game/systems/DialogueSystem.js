@@ -1,3 +1,4 @@
+import { getRegionName } from '../config.js';
 import { ProgressionSystem } from './ProgressionSystem.js';
 import { QuestSystem } from './QuestSystem.js';
 import { FarmingSystem } from './FarmingSystem.js';
@@ -38,7 +39,7 @@ export const DialogueSystem = {
       } else if (!prog.completed) {
         lines.push(`Great job finding the ${activeMission.seedName}!`);
         lines.push(
-          `Head to the ${activeMission.name} plot (near x ≈ ${activeMission.plotX}) and finish tending it.`
+          `Head to the ${activeMission.name} plot (${getRegionName(activeMission.plotX, activeMission.plotY)}) and finish tending it.`
         );
       } else {
         lines.push(`Look how splendid ${activeMission.name} looks! You have a true green thumb!`);

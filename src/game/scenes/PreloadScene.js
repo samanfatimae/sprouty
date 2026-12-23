@@ -48,7 +48,6 @@ export class PreloadScene extends Phaser.Scene {
       [ASSET_KEYS.SPROUTY_WALK_2, 'Sprouty_Walk_2.svg'],
       [ASSET_KEYS.SPROUTY_RUN_1, 'Sprouty_Run_1.svg'],
       [ASSET_KEYS.SPROUTY_RUN_2, 'Sprouty_Run_2.svg'],
-      [ASSET_KEYS.SPROUTY_JUMP, 'Sprouty_Jump.svg'],
       [ASSET_KEYS.SPROUTY_DIG, 'Sprouty_Dig.svg'],
       [ASSET_KEYS.SPROUTY_PLANT, 'Sprouty_Plant.svg'],
       [ASSET_KEYS.SPROUTY_WATER, 'Sprouty_Water.svg'],
@@ -59,6 +58,10 @@ export class PreloadScene extends Phaser.Scene {
       this.load.svg(key, `./assets/characters/Character_Poses/${file}`, { width: 560, height: 760 });
     }
     this.load.svg(ASSET_KEYS.SPROUTY_FRONT, './assets/characters/Main_Character/Sprouty_Front.svg', {
+      width: 300,
+      height: 600
+    });
+    this.load.svg(ASSET_KEYS.SPROUTY_BACK, './assets/characters/Main_Character/Sprouty_Back.svg', {
       width: 300,
       height: 600
     });
@@ -92,33 +95,12 @@ export class PreloadScene extends Phaser.Scene {
       this.load.svg(key, `./assets/characters/Animal_Characters/${file}`, { width: 256, height: 256 });
     }
 
-    // 4. All 6 Worlds: full background + 6 parallax layers (1920x1080)
+    // 4. All 6 Worlds: illustrated background (menus only; the playfield is drawn by TopDownMap)
     for (const w of WORLDS) {
       const base = `./assets/environments/${w.envFolder}`;
       this.load.svg(`${w.id}_full`, `${base}/${w.envPrefix}_Background_Full.svg`, {
         width: 960,
         height: 540
-      });
-      this.load.svg(`${w.id}_l1`, `${base}/Layers/${w.envPrefix}_1_sky.svg`, { width: 1920, height: 1080 });
-      this.load.svg(`${w.id}_l2`, `${base}/Layers/${w.envPrefix}_2_distant_background.svg`, {
-        width: 1920,
-        height: 1080
-      });
-      this.load.svg(`${w.id}_l3`, `${base}/Layers/${w.envPrefix}_3_middle_ground.svg`, {
-        width: 1920,
-        height: 1080
-      });
-      this.load.svg(`${w.id}_l4`, `${base}/Layers/${w.envPrefix}_4_foreground.svg`, {
-        width: 1920,
-        height: 1080
-      });
-      this.load.svg(`${w.id}_l5`, `${base}/Layers/${w.envPrefix}_5_ground_platform.svg`, {
-        width: 1920,
-        height: 1080
-      });
-      this.load.svg(`${w.id}_l6`, `${base}/Layers/${w.envPrefix}_6_decorative_objects.svg`, {
-        width: 1920,
-        height: 1080
       });
     }
 
@@ -176,7 +158,6 @@ export class PreloadScene extends Phaser.Scene {
       ['obj_lantern', 'Decorations/Lantern.svg', 100, 140],
       ['obj_mushroom_glow', 'Decorations/Mushroom_Glow.svg', 160, 120],
       ['obj_mushroom_red', 'Decorations/Mushroom_Red.svg', 120, 100],
-      ['obj_pond', 'Decorations/Pond.svg', 360, 90],
       ['obj_pumpkin', 'Decorations/Pumpkin.svg', 120, 90],
       ['obj_signpost', 'Decorations/Signpost.svg', 160, 140],
       ['obj_starfish', 'Decorations/Starfish.svg', 100, 70],
@@ -190,15 +171,15 @@ export class PreloadScene extends Phaser.Scene {
       ['obj_flower_patch', 'Plants/Flower_Patch.svg', 120, 100],
       ['obj_glow_plant', 'Plants/Glow_Plant.svg', 120, 150],
       ['obj_grass_tuft', 'Plants/Grass_Tuft.svg', 120, 80],
+      ['obj_autumn_tree', 'Plants/Autumn_Tree.svg', 260, 250],
+      ['obj_magic_tree', 'Plants/Magic_Tree.svg', 260, 250],
+      ['obj_palm_tree', 'Plants/Palm_Tree.svg', 300, 300],
+      ['obj_pine_tree', 'Plants/Pine_Tree.svg', 200, 280],
+      ['obj_tree_round', 'Plants/Tree_Round.svg', 260, 250],
       ['obj_pine_tree_snow', 'Plants/Pine_Tree_Snow.svg', 200, 280],
       ['obj_reeds', 'Plants/Reeds.svg', 100, 120],
       ['obj_tropical_plant', 'Plants/Tropical_Plant.svg', 160, 130],
-      ['obj_grass_platform', 'Platforms/Grass_Platform.svg', 360, 120],
       ['obj_log_platform', 'Platforms/Log_Platform.svg', 300, 70],
-      ['obj_sand_platform', 'Platforms/Sand_Platform.svg', 360, 120],
-      ['obj_snow_platform', 'Platforms/Snow_Platform.svg', 360, 120],
-      ['obj_stone_bridge', 'Platforms/Stone_Bridge.svg', 360, 130],
-      ['obj_wooden_bridge', 'Platforms/Wooden_Bridge.svg', 360, 120],
       ['obj_cave_entrance', 'Rocks/Cave_Entrance.svg', 280, 180],
       ['obj_rock_large', 'Rocks/Rock_Large.svg', 220, 90],
       ['obj_rock_mossy', 'Rocks/Rock_Mossy.svg', 180, 90],
