@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Search</title>
+<g id="handle"><path d="M 80,80 L 110,110" fill="none" stroke="#231f20" stroke-width="16.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M 80,80 L 110,110" fill="none" stroke="#a56a3d" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g><g id="lens"><path d="M 16,54 C 16,33.01 33.01,16 54,16 C 74.99,16 92,33.01 92,54 C 92,74.99 74.99,92 54,92 C 33.01,92 16,74.99 16,54" fill="#d8effa" stroke="#231f20" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path d="M 30,44 C 36,30 50,24 62,26 C 50,30 40,38 36,52 L 30,44" fill="#ffffff"/></g>
+</svg>

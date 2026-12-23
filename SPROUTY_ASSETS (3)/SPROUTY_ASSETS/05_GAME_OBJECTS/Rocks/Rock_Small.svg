@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="70" viewBox="0 0 140 70">
+<title>Rock Small</title>
+<g id="rock"><path d="M 20,58 C 16,41 45,24 70,24 C 95,24 124,41 120,58 L 20,58" fill="#b3b0a8"/><path d="M 75,27.4 C 105,30.8 120,44.4 120,58 L 80,58 C 95,44.4 90,34.2 75,27.4" fill="#8f8c85"/><path d="M 20,58 C 16,41 45,24 70,24 C 95,24 124,41 120,58 L 20,58" fill="none" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 45,37.6 C 52.5,30.8 62.5,29.1 70,30.12" fill="none" stroke="#231f20" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

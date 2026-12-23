@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Sprout</title>
+<g id="Soil"><path d="M 28,106 C 28,99.37 44.12,94 64,94 C 83.88,94 100,99.37 100,106 C 100,112.63 83.88,118 64,118 C 44.12,118 28,112.63 28,106" fill="#8a5a3c" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><g id="Stem"><path d="M 64,104 L 64,66" fill="none" stroke="#231f20" stroke-width="10.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M 64,104 L 64,66" fill="none" stroke="#7bb34a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><g id="Leaf_Left"><path d="M 62,74 C 36,74 20,58 22,38 C 44,36 62,50 62,74" fill="#7bb34a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><g id="Leaf_Right"><path d="M 66,62 C 66,40 84,26 108,28 C 110,50 94,66 66,62" fill="#7bb34a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

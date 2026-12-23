@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="90" viewBox="0 0 220 90">
+<title>Rock Large</title>
+<g id="rock"><path d="M 20,78 C 16,48 65,18 110,18 C 155,18 204,48 200,78 L 20,78" fill="#b3b0a8"/><path d="M 119,24 C 173,30 200,54 200,78 L 128,78 C 155,54 146,36 119,24" fill="#8f8c85"/><path d="M 20,78 C 16,48 65,18 110,18 C 155,18 204,48 200,78 L 20,78" fill="none" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 65,42 C 78.5,30 96.5,27 110,28.8" fill="none" stroke="#231f20" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

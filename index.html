@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#6ab344" />
+    <title>SPROUTY — 2D Adventure Farming Game</title>
+    <link rel="icon" type="image/svg+xml" href="./assets/icons/Seeds_And_Plants/Sprout.svg" />
+    <link rel="stylesheet" href="./src/styles/main.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-container"></div>
+      <div id="ui-root" aria-live="polite"></div>
+      <div id="rotate-overlay" class="rotate-overlay" aria-hidden="true">
+        <div class="rotate-card">
+          <img src="./assets/icons/Seeds_And_Plants/Sprout.svg" alt="Sprouty" class="rotate-icon" />
+          <h2>Rotate to Landscape</h2>
+          <p>Sprouty plays best in horizontal landscape view.</p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

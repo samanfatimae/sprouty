@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="280" viewBox="0 0 200 280">
+<title>Pine Tree</title>
+<g id="pine tree"><g id="trunk"><path d="M 88,268 L 90,228 L 110,228 L 112,268 L 88,268" fill="#a56a3d" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><path d="M 100,118 L 18,234 L 182,234 L 100,118" fill="#2f6a45" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 100,58 L 34,168 L 166,168 L 100,58" fill="#3f7d4f" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 100,6 L 50,100 L 150,100 L 100,6" fill="#2f6a45" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

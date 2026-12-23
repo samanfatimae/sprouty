@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Grass</title>
+<g id="grass tuft"><path d="M 25,112 C 28,82 34,61 43,46 C 46,67 52,91 58,112 L 25,112" fill="#7bb34a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 55,112 C 58,67 67,34 79,16 C 82,46 82,82 76,112 L 55,112" fill="#5f9a3a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 73,112 C 79,85 91,67 106,55 C 103,79 97,97 97,112 L 73,112" fill="#7bb34a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

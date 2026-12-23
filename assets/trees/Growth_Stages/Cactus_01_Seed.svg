@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<title>Cactus 01_Seed</title>
+<g id="ground mound"><path d="M 60,214 C 70,190 186,190 196,214 L 60,214" fill="#8a5a3c" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><g id="seed"><path d="M 118,194 C 118,186.82 122.48,181 128,181 C 133.52,181 138,186.82 138,194 C 138,201.18 133.52,207 128,207 C 122.48,207 118,201.18 118,194" fill="#3a2a25" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 121,189 C 121,186.24 122.34,184 124,184 C 125.66,184 127,186.24 127,189 C 127,191.76 125.66,194 124,194 C 122.34,194 121,191.76 121,189" fill="#6a5a50"/></g>
+</svg>

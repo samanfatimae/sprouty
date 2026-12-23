@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120" viewBox="0 0 360 120">
+<title>Sand Platform</title>
+<g id="sand platform"><path d="M 30,108 L 330,108 L 316,178 Q 180,196 44,178 L 30,108" fill="#d9b878" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 30,122 C 80,102 130,128 180,120 C 230,112 280,128 330,118 L 330,98 L 30,98 L 30,122" fill="#f0d79a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

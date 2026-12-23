@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Gardening Gloves</title>
+<g id="glove"><path d="M 34,112 L 34,64 C 30,52 38,44 46,52 L 50,60 L 50,26 C 50,16 62,16 62,26 L 62,50 L 62,18 C 62,8 76,8 76,18 L 76,50 L 76,26 C 76,16 90,16 90,26 L 90,60 C 100,64 104,78 98,96 L 92,112 L 34,112" fill="#c98a52" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 36,100 L 90,100 C 92.21,100 94,101.79 94,104 L 94,110 C 94,112.21 92.21,114 90,114 L 36,114 C 33.79,114 32,112.21 32,110 L 32,104 C 32,101.79 33.79,100 36,100" fill="#8a5230" stroke="#231f20" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M 62,54 L 62,80" fill="none" stroke="#231f20" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/><path d="M 76,54 L 76,80" fill="none" stroke="#231f20" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

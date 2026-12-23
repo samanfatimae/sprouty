@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Clue</title>
+<g id="bubble"><path d="M 64,18 C 100,18 116,36 116,58 C 116,80 100,96 64,96 C 58,96 54,96 50,94 L 28,108 L 34,88 C 22,80 12,70 12,58 C 12,36 28,18 64,18" fill="#ffffff" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><g id="mark"><path d="M 64,34 C 67.31,34 70,36.69 70,40 L 70,62 C 70,65.31 67.31,68 64,68 C 60.69,68 58,65.31 58,62 L 58,40 C 58,36.69 60.69,34 64,34" fill="#d9533f" stroke="#231f20" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M 57,80 C 57,76.13 60.13,73 64,73 C 67.87,73 71,76.13 71,80 C 71,83.87 67.87,87 64,87 C 60.13,87 57,83.87 57,80" fill="#d9533f" stroke="#231f20" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></g></g>
+</svg>

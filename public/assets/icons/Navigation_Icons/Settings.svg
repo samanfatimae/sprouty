@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Settings</title>
+<g id="Gear"><path d="M 97,55.8 L 109.4,56.8 L 109.4,71.2 L 97,72.2 L 93.1,81.5 L 101.2,91 L 91,101.2 L 81.5,93.1 L 72.2,97 L 71.2,109.4 L 56.8,109.4 L 55.8,97 L 46.5,93.1 L 37,101.2 L 26.8,91 L 34.9,81.5 L 31,72.2 L 18.6,71.2 L 18.6,56.8 L 31,55.8 L 34.9,46.5 L 26.8,37 L 37,26.8 L 46.5,34.9 L 55.8,31 L 56.8,18.6 L 71.2,18.6 L 72.2,31 L 81.5,34.9 L 91,26.8 L 101.2,37 L 93.1,46.5 L 97,55.8 M 50,64 A 14,14 0 1,0 78,64 A 14,14 0 1,0 50,64" fill="#b99a7a" stroke="#231f20" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/></g>
+</svg>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<title>Magic 01_Seed</title>
+<g id="ground mound"><path d="M 60,214 C 70,190 186,190 196,214 L 60,214" fill="#8a5a3c" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><g id="seed"><g id="glow"><path d="M 102,190 C 102,175.64 113.64,164 128,164 C 142.36,164 154,175.64 154,190 C 154,204.36 142.36,216 128,216 C 113.64,216 102,204.36 102,190" fill="#c8a2f0"/></g><path d="M 116,192 C 116,184.27 121.37,178 128,178 C 134.63,178 140,184.27 140,192 C 140,199.73 134.63,206 128,206 C 121.37,206 116,199.73 116,192" fill="#9a6bd8" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 121,187 C 121,184.24 122.34,182 124,182 C 125.66,182 127,184.24 127,187 C 127,189.76 125.66,192 124,192 C 122.34,192 121,189.76 121,187" fill="#f0e0ff"/></g>
+</svg>

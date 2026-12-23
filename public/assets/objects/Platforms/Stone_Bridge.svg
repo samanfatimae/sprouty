@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="130" viewBox="0 0 360 130">
+<title>Stone Bridge</title>
+<g id="stone bridge"><path d="M 30,88 C 80,28 280,28 330,88 L 330,128 L 30,128 L 30,88" fill="#b3b0a8" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 105,128 C 105,68 255,68 255,128 L 105,128" fill="#5a8fb0" stroke="#231f20" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M 60,88 L 300,88" fill="none" stroke="#231f20" stroke-width="1.59" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

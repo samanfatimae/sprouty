@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="140" viewBox="0 0 160 140">
+<title>Signpost</title>
+<g id="signpost"><path d="M 77,18 L 83,18 C 84.66,18 86,19.34 86,21 L 86,125 C 86,126.66 84.66,128 83,128 L 77,128 C 75.34,128 74,126.66 74,125 L 74,21 C 74,19.34 75.34,18 77,18" fill="#7a4a28" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 20,24 L 126,24 L 142,38 L 126,52 L 20,52 L 20,24" fill="#a56a3d" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 34,56 L 140,56 L 140,80 L 34,80 L 18,68 L 34,56" fill="#b97d4a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

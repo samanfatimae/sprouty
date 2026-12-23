@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Leaves</title>
+<g id="leaf big"><path d="M 24,104 C 20,60 50,24 100,22 C 104,66 76,102 24,104" fill="#7bb34a" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 30,98 C 50,70 76,46 96,28" fill="none" stroke="#5f9a3a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g><g id="leaf small"><path d="M 70,108 C 64,84 78,62 104,58 C 108,82 94,104 70,108" fill="#9bd05f" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 74,102 C 84,86 94,74 102,62" fill="none" stroke="#5f9a3a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

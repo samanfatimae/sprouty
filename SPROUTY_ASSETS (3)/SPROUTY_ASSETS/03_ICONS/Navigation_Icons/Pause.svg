@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Pause</title>
+<g id="Pause"><path d="M 39,26 L 49,26 C 52.87,26 56,29.13 56,33 L 56,95 C 56,98.87 52.87,102 49,102 L 39,102 C 35.13,102 32,98.87 32,95 L 32,33 C 32,29.13 35.13,26 39,26" fill="#f2b43c" stroke="#231f20" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M 79,26 L 89,26 C 92.87,26 96,29.13 96,33 L 96,95 C 96,98.87 92.87,102 89,102 L 79,102 C 75.13,102 72,98.87 72,95 L 72,33 C 72,29.13 75.13,26 79,26" fill="#f2b43c" stroke="#231f20" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

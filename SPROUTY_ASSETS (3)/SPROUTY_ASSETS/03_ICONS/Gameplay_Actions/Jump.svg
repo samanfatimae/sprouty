@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Jump</title>
+<g id="boot"><path d="M 44,52 L 78,52 L 78,86 C 98,90 104,98 104,108 L 36,108 C 36,92 42,86 44,70 L 44,52" fill="#c8693f" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 42,104 L 102,104 C 104.21,104 106,105.79 106,108 L 106,110 C 106,112.21 104.21,114 102,114 L 42,114 C 39.79,114 38,112.21 38,110 L 38,108 C 38,105.79 39.79,104 42,104" fill="#6e4a32" stroke="#231f20" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></g><g id="up arrows"><path d="M 60,8 L 74,24 L 64.67,24 L 64.67,40 L 55.33,40 L 55.33,24 L 46,24 L 60,8" fill="#7bb34a" stroke="#231f20" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="60" viewBox="0 0 160 60">
+<title>Fallen Leaves</title>
+<g id="fallen leaves"><path d="M 40,44 C 48,34 60,34 66,44 C 60,54 48,54 40,44" fill="#e8742c" stroke="#231f20" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M 70,40 C 81.93,35.34 92.32,41.34 92.52,53 C 82.32,58.66 71.93,52.66 70,40" fill="#f2b43c" stroke="#231f20" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M 102,44 C 106.1,31.87 117.37,27.76 126.43,35.11 C 124.21,46.56 112.94,50.66 102,44" fill="#c8493f" stroke="#231f20" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M 126,40 C 138.8,39.7 146.52,48.89 142.71,59.92 C 131.2,61.75 123.48,52.56 126,40" fill="#e8742c" stroke="#231f20" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

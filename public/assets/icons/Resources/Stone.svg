@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Stone</title>
+<g id="Rock"><path d="M 16,100 C 12,70 28,44 54,40 C 82,34 110,52 112,84 C 114,98 110,102 102,102 L 28,102 C 22,102 17,102 16,100" fill="#b3b0a8" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 38,62 C 46,52 58,50 66,52" fill="none" stroke="#dcd9d0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

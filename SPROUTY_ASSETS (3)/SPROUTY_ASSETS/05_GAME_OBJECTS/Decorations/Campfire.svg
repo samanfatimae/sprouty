@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+<title>Campfire</title>
+<g id="campfire"><path d="M 26,108 L 94,94" fill="#7a4a28" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 26,102 L 90,86" fill="none" stroke="#231f20" stroke-width="18.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M 26,102 L 90,86" fill="none" stroke="#a56a3d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M 94,102 L 30,86" fill="none" stroke="#231f20" stroke-width="18.0" stroke-linecap="round" stroke-linejoin="round"/><path d="M 94,102 L 30,86" fill="none" stroke="#7a4a28" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M 60,82 C 34,64 46,38 60,16 C 74,38 86,64 60,82" fill="#f08a3c" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 60,80 C 48,68 54,54 60,44 C 68,54 72,68 60,80" fill="#f6c83d" stroke="#231f20" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

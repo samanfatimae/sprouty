@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Home</title>
+<g id="Chimney"><path d="M 81,24 L 89,24 C 90.66,24 92,25.34 92,27 L 92,47 C 92,48.66 90.66,50 89,50 L 81,50 C 79.34,50 78,48.66 78,47 L 78,27 C 78,25.34 79.34,24 81,24" fill="#a56a3d" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><g id="House_Body"><path d="M 31,58 L 97,58 C 98.66,58 100,59.34 100,61 L 100,101 C 100,102.66 98.66,104 97,104 L 31,104 C 29.34,104 28,102.66 28,101 L 28,61 C 28,59.34 29.34,58 31,58" fill="#f3dfb7" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><g id="Door"><path d="M 54,104 L 54,80 Q 64,70 74,80 L 74,104 L 54,104" fill="#a56a3d" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g><g id="Roof"><path d="M 16,64 L 64,20 L 112,64 L 16,64" fill="#d9533f" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>Profile</title>
+<g id="profile"><path d="M 18,114 C 18,82 42,72 64,72 C 86,72 110,82 110,114 L 18,114" fill="#6fa8d6" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 38,44 C 38,28.54 49.64,16 64,16 C 78.36,16 90,28.54 90,44 C 90,59.46 78.36,72 64,72 C 49.64,72 38,59.46 38,44" fill="#f0c19b" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/><path d="M 38,42 C 36,18 60,12 70,14 C 92,14 94,30 90,44 C 82,34 70,30 58,34 C 50,36 42,40 38,42" fill="#3a2a25" stroke="#231f20" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round"/></g>
+</svg>
