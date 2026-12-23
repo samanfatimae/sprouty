@@ -5,7 +5,11 @@ import { EconomySystem } from './EconomySystem.js';
 
 export const ProgressionSystem = {
   isWorldUnlocked(worldId) {
-    return SaveSystem.state.unlockedWorlds.includes(worldId);
+    return SaveSystem.cheatMode || SaveSystem.state.unlockedWorlds.includes(worldId);
+  },
+
+  getUnlockedWorldCount() {
+    return SaveSystem.cheatMode ? WORLDS.length : SaveSystem.state.unlockedWorlds.length;
   },
 
   isWorldCompleted(worldId) {
@@ -28,6 +32,11 @@ export const ProgressionSystem = {
     }
     const firstIncomplete = missions.find((m) => !SaveSystem.state.missionProgress[m.id]?.completed);
     return firstIncomplete || missions[missions.length - 1] || null;
+  },
+
+  setActiveMission(mission) {
+    SaveSystem.state.currentMissionByWorld[mission.worldId] = mission.id;
+    SaveSystem.save();
   },
 
   getMissionProgress(missionId) {

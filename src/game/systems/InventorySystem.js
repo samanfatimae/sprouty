@@ -1,18 +1,23 @@
 import { SaveSystem } from './SaveSystem.js';
-import { getEquipmentById, CONSUMABLE_SHOP_ITEMS } from '../data/items.js';
+import { getEquipmentById, CONSUMABLE_SHOP_ITEMS, EQUIPMENT_CATALOG } from '../data/items.js';
 import { EconomySystem } from './EconomySystem.js';
+import { ProgressionSystem } from './ProgressionSystem.js';
+
+const CHEAT_RESOURCES = 99;
 
 export const InventorySystem = {
   hasEquipment(toolId) {
-    return SaveSystem.state.ownedEquipment.includes(toolId);
+    return this.getOwnedEquipment().includes(toolId);
   },
 
   getOwnedEquipment() {
+    if (SaveSystem.cheatMode) return EQUIPMENT_CATALOG.map((item) => item.id);
     return SaveSystem.state.ownedEquipment;
   },
 
   getSelectedTool() {
-    return SaveSystem.state.selectedTool || 'shovel';
+    const { selectedTool } = SaveSystem.state;
+    return this.hasEquipment(selectedTool) ? selectedTool : 'shovel';
   },
 
   selectTool(toolId) {
@@ -23,6 +28,7 @@ export const InventorySystem = {
   },
 
   getResourceCount(type) {
+    if (SaveSystem.cheatMode) return CHEAT_RESOURCES;
     return SaveSystem.state.resources[type] || 0;
   },
 
@@ -37,6 +43,7 @@ export const InventorySystem = {
 
   consumeResource(type, amount = 1) {
     if (this.getResourceCount(type) < amount) return false;
+    if (SaveSystem.cheatMode) return true;
     SaveSystem.state.resources[type] -= amount;
     SaveSystem.save();
     return true;
@@ -66,7 +73,7 @@ export const InventorySystem = {
     if (!item) return { ok: false, reason: 'Unknown item.' };
     if (this.hasEquipment(equipmentId)) return { ok: false, reason: 'You already own this equipment.' };
 
-    const unlockedCount = SaveSystem.state.unlockedWorlds.length;
+    const unlockedCount = ProgressionSystem.getUnlockedWorldCount();
     if (item.unlockWorld > unlockedCount) {
       return { ok: false, reason: `Unlocks at World ${item.unlockWorld}.` };
     }
@@ -85,7 +92,7 @@ export const InventorySystem = {
     const item = CONSUMABLE_SHOP_ITEMS.find((c) => c.id === consumableId);
     if (!item) return { ok: false, reason: 'Unknown supply.' };
 
-    const unlockedCount = SaveSystem.state.unlockedWorlds.length;
+    const unlockedCount = ProgressionSystem.getUnlockedWorldCount();
     if (item.unlockWorld > unlockedCount) {
       return { ok: false, reason: `Unlocks at World ${item.unlockWorld}.` };
     }

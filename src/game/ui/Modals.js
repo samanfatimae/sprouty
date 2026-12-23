@@ -21,6 +21,7 @@ const settingsList = () => {
         ${icon('joystick')}<span>Joystick</span>
         ${segments('touch', [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']], s.touchControls || 'auto')}
       </div>
+      ${switchRow('set-cheat', 'key', 'Cheat mode', SaveSystem.cheatMode)}
     </div>`;
 };
 
@@ -32,6 +33,11 @@ const bindSettings = (root, onChange) => {
   UIManager.bindClick(root.querySelector('#set-music'), () => {
     SaveSystem.updateSettings({ musicEnabled: !SaveSystem.state.settings.musicEnabled });
     AudioSystem.syncMusic();
+    onChange();
+  });
+  UIManager.bindClick(root.querySelector('#set-cheat'), () => {
+    SaveSystem.updateSettings({ cheatMode: !SaveSystem.cheatMode });
+    UIManager.toast(SaveSystem.cheatMode ? 'Cheat mode on: everything is unlocked!' : 'Cheat mode off');
     onChange();
   });
   UIManager.bindClick(root.querySelector('#set-fullscreen'), () => Fullscreen.toggle());

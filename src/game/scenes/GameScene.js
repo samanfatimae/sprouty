@@ -393,6 +393,18 @@ export class GameScene extends Phaser.Scene {
         onTrigger: () => this.handlePlotAction(plot, prompt)
       };
     }
+    if (SaveSystem.cheatMode) {
+      return {
+        id: `plot_switch_${plot.mission.id}`,
+        label: `Grow ${plot.mission.name} now`,
+        icon: './assets/icons/Navigation_Icons/Unlock.svg',
+        key: 'E',
+        onTrigger: () => {
+          ProgressionSystem.setActiveMission(plot.mission);
+          this.refreshHUD(true);
+        }
+      };
+    }
     return {
       id: `plot_locked_${plot.mission.id}`,
       label: `Grow ${active ? active.name : 'previous tree'} first (#${plot.mission.index})`,

@@ -3,7 +3,7 @@ import { COIN, coinChip, icon, itemRow, segments, sheet } from './components.js'
 import { EQUIPMENT_CATALOG, CONSUMABLE_SHOP_ITEMS } from '../data/items.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
 import { InventorySystem } from '../systems/InventorySystem.js';
-import { SaveSystem } from '../systems/SaveSystem.js';
+import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 
 export const ShopUI = {
@@ -12,7 +12,7 @@ export const ShopUI = {
 
     const render = () => {
       const coins = EconomySystem.getCoins();
-      const unlockedWorldsCount = SaveSystem.state.unlockedWorlds.length;
+      const unlockedWorldsCount = ProgressionSystem.getUnlockedWorldCount();
 
       const eqItems = EQUIPMENT_CATALOG.filter((item) => !item.starter).map((item) => ({
         ...item,

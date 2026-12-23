@@ -77,6 +77,7 @@ publishes an APK, but signs it with a temporary one, so players must uninstall (
 - **M**: Open / close World Map
 - **F**: Full screen (also on the main menu and in settings)
 - **ESC**: Pause & Settings / close active modal
+- **Cheat mode** (in settings): Unlocks every world, tree plot and tool, with unlimited coins and supplies
 
 ### Mobile Landscape
 - **Joystick** on the left to move; one **action button** on the right appears whenever something is in reach (talk, read, dig, water)

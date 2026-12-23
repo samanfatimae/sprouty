@@ -1,7 +1,10 @@
 import { SaveSystem } from './SaveSystem.js';
 
+const CHEAT_COINS = 9999;
+
 export const EconomySystem = {
   getCoins() {
+    if (SaveSystem.cheatMode) return CHEAT_COINS;
     return SaveSystem.state.coins || 0;
   },
 
@@ -18,6 +21,7 @@ export const EconomySystem = {
 
   spendCoins(price) {
     if (!this.canAfford(price)) return false;
+    if (SaveSystem.cheatMode) return true;
     SaveSystem.state.coins -= price;
     SaveSystem.save();
     return true;

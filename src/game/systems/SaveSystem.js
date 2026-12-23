@@ -51,6 +51,7 @@ export function createDefaultState() {
     settings: {
       soundEnabled: true,
       musicEnabled: true,
+      cheatMode: false,
       touchControls: 'auto' // 'auto' | 'on' | 'off'
     }
   };
@@ -60,6 +61,14 @@ class SaveSystemClass {
   constructor() {
     this.state = this.load();
     this.listeners = new Set();
+  }
+
+  /**
+   * Cheat mode is layered over the save by the other systems instead of being written into it,
+   * so switching it off brings back what the player really earned.
+   */
+  get cheatMode() {
+    return this.state.settings.cheatMode === true;
   }
 
   subscribe(fn) {
