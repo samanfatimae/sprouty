@@ -1,7 +1,8 @@
 import Phaser from '../phaser.js';
-import { WORLD_WIDTH, WORLD_HEIGHT, PLAY_BOUNDS, DEPTH, getTrailY } from '../config.js';
+import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, CAMERA_ZOOM, DEPTH, getTrailY } from '../config.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
+import { getTheme } from '../art/palette.js';
 import { TopDownMap } from '../world/TopDownMap.js';
 import { Player } from '../entities/Player.js';
 import { NPC } from '../entities/NPC.js';
@@ -40,14 +41,16 @@ export class GameScene extends Phaser.Scene {
     this.worldData = getWorldById(this.worldId);
     this.missions = getMissionsForWorld(this.worldId);
 
-    this.physics.world.setBounds(
-      PLAY_BOUNDS.left,
-      PLAY_BOUNDS.top,
-      PLAY_BOUNDS.right - PLAY_BOUNDS.left,
-      PLAY_BOUNDS.bottom - PLAY_BOUNDS.top
+    // The coastline's own colliders keep Sprouty on land
+    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    this.cameras.main.setZoom(CAMERA_ZOOM);
+    this.cameras.main.setBounds(
+      -SEA_MARGIN.x,
+      -SEA_MARGIN.y,
+      WORLD_WIDTH + SEA_MARGIN.x * 2,
+      WORLD_HEIGHT + SEA_MARGIN.y * 2
     );
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.cameras.main.setBackgroundColor(this.worldData.skyTint);
+    this.cameras.main.setBackgroundColor(getTheme(this.worldId).seaMist);
 
     AudioSystem.startMusic(this.worldData.musicKey);
 
@@ -167,6 +170,9 @@ export class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     const dt = delta / 1000;
+    this.player.animate(dt);
+    for (const npc of this.npcs) npc.update(dt, this.player);
+    for (const animal of this.animals) animal.update(dt);
 
     // Hotkeys
     if (Phaser.Input.Keyboard.JustDown(this.keys.esc)) {
@@ -230,6 +236,7 @@ export class GameScene extends Phaser.Scene {
     };
 
     this.player.update(dt, input);
+    this.map.update(this.player);
 
     // Auto-collect world resource/coin pickups on touch
     this.checkAutoCollectibles();
@@ -507,14 +514,14 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  spawnFloatingText(x, y, text, color = '#fff8ec') {
+  spawnFloatingText(x, y, text, color = '#f6f1ea') {
     const t = this.add
       .text(x, y, text, {
-        fontFamily: 'Fredoka, sans-serif',
+        fontFamily: 'Nunito, sans-serif',
         fontSize: '24px',
         fontStyle: 'bold',
         color,
-        stroke: '#231f20',
+        stroke: '#4a4058',
         strokeThickness: 5
       })
       .setOrigin(0.5)

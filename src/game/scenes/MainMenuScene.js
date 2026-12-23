@@ -1,5 +1,7 @@
 import Phaser from '../phaser.js';
-import { ASSET_KEYS, GAME_WIDTH, GAME_HEIGHT } from '../config.js';
+import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
+import { getTheme } from '../art/palette.js';
+import { CartoonActor } from '../entities/CartoonActor.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 import { UIManager } from '../ui/UIManager.js';
@@ -15,26 +17,14 @@ export class MainMenuScene extends Phaser.Scene {
     UIManager.closeModal();
     AudioSystem.startMusic('menu');
 
-    // Supplied Farmland background layers with gentle drifting sky feel
-    this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'farmland_full').setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
-
-    // Gentle Sprouty character illustration on left-center
-    const hero = this.add.image(420, 720, ASSET_KEYS.SPROUTY_FRONT).setScale(0.95);
+    // Island drifting in the mist, right of the menu card
+    this.cameras.main.setBackgroundColor(getTheme('farmland').seaMist);
+    const island = this.add.image(GAME_WIDTH / 2 + 260, GAME_HEIGHT / 2, 'farmland_full').setScale(1.95);
+    this.hero = this.add.existing(new CartoonActor(this, island.x + 150, 715, 'sprouty', { resolution: 2 })).setScale(0.62);
     this.tweens.add({
-      targets: hero,
-      y: 702,
-      duration: 1800,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut'
-    });
-
-    // Cute floating tree showcase on right
-    const oak = this.add.image(1540, 740, 'tree_oak_5').setScale(1.15);
-    this.tweens.add({
-      targets: oak,
-      scaleY: 1.18,
-      duration: 2100,
+      targets: [island, this.hero],
+      y: '+=8',
+      duration: 3200,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut'
@@ -43,21 +33,27 @@ export class MainMenuScene extends Phaser.Scene {
     this.renderMenuUI();
   }
 
+  update(time, delta) {
+    // Sprouty waves every few seconds
+    this.hero.pose.wave = Phaser.Math.Clamp(Math.sin(time * 0.0011) * 6 - 3.5, 0, 1);
+    this.hero.animate(delta / 1000);
+  }
+
   renderMenuUI() {
     const hasSave = SaveSystem.hasSavedGame();
     const s = SaveSystem.state.settings;
 
     const html = `
-      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3%;pointer-events:auto;">
-        <div class="sprout-card" style="padding:28px 36px;max-width:560px;width:92%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;">
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:3% 4%;pointer-events:auto;">
+        <div class="sprout-card" style="padding:28px 30px;width:min(92%, 32em);text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;">
           <div style="display:flex;align-items:center;gap:12px;">
             <img src="./assets/icons/Seeds_And_Plants/Sprout.svg" style="width:52px;height:52px;" alt="Sprouty" />
-            <h1 style="margin:0;font-family:var(--font-display);font-size:3.1em;letter-spacing:2px;color:var(--leaf-dark);text-shadow:0 3px 0 rgba(35,31,32,0.14);">
+            <h1 style="margin:0;font-family:var(--font-display);font-size:3.1em;letter-spacing:2px;color:var(--leaf-dark);">
               SPROUTY
             </h1>
             <img src="./assets/icons/Seeds_And_Plants/Tree.svg" style="width:52px;height:52px;" alt="Tree" />
           </div>
-          <p style="margin:0;font-weight:800;color:#4f4a45;font-size:1.05em;">
+          <p style="margin:0;font-weight:800;color:#75697c;font-size:1.05em;">
             Explore 6 vibrant worlds, uncover hidden seeds, and grow 36 wondrous trees!
           </p>
 

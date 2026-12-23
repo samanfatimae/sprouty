@@ -32,7 +32,7 @@ export class CompletionScene extends Phaser.Scene {
     const treesGallery = missions
       .map(
         (m) => `
-      <div style="background:#fff;border:2.5px solid var(--ink);border-radius:14px;padding:8px;text-align:center;width:120px;">
+      <div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center;width:120px;">
         <img src="${m.stageArts[4]}" alt="${m.name}" style="width:68px;height:68px;object-fit:contain;" />
         <div style="font-size:0.74em;font-weight:800;line-height:1.2;">${m.name}</div>
       </div>
@@ -69,7 +69,7 @@ export class CompletionScene extends Phaser.Scene {
 
           ${
             this.newlyUnlockedWorld
-              ? `<div class="sprout-panel" style="padding:10px 18px;background:#e5f6dc;font-weight:800;">
+              ? `<div class="sprout-panel" style="padding:10px 18px;background:#e2e7d2;font-weight:800;">
                    ✨ New World Unlocked: <strong>${this.newlyUnlockedWorld.name}</strong>!
                  </div>`
               : ''

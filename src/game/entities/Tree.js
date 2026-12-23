@@ -10,9 +10,9 @@ export class TreePlot extends Phaser.GameObjects.Container {
 
     // Tilled bed, drawn flat on the ground so Sprouty can stand on it
     this.bed = scene.add.graphics({ x: mission.plotX, y: mission.plotY }).setDepth(DEPTH.FLAT);
-    this.bed.fillStyle(0x6b4428, 1).fillRoundedRect(-88, -44, 176, 92, 22);
-    this.bed.lineStyle(4, 0x231f20, 1).strokeRoundedRect(-88, -44, 176, 92, 22);
-    this.bed.lineStyle(4, 0x4f3019, 0.8);
+    this.bed.fillStyle(0xf3d6ae, 0.55).fillRoundedRect(-94, -50, 188, 104, 30);
+    this.bed.fillStyle(0xa0624e, 1).fillRoundedRect(-88, -44, 176, 92, 26);
+    this.bed.lineStyle(4, 0x7c4450, 0.6);
     for (const fy of [-22, 2, 26]) this.bed.lineBetween(-68, fy, 68, fy);
 
     // Base soil patch indicator
@@ -42,11 +42,11 @@ export class TreePlot extends Phaser.GameObjects.Container {
 
     this.label = scene.add
       .text(0, 66, `#${mission.index} ${mission.name}`, {
-        fontFamily: 'Fredoka, sans-serif',
-        fontSize: '15px',
+        fontFamily: 'Nunito, sans-serif',
+        fontSize: '18px',
         fontStyle: 'bold',
-        color: '#fff8ec',
-        backgroundColor: 'rgba(35,31,32,0.72)',
+        color: '#f6f1ea',
+        backgroundColor: 'rgba(74,64,88,0.62)',
         padding: { x: 8, y: 3 }
       })
       .setOrigin(0.5);

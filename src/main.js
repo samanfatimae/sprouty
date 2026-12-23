@@ -40,10 +40,10 @@ const config = {
   parent: 'game-container',
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
-  backgroundColor: '#8cc8ef',
+  backgroundColor: '#4d97b8',
   scale: {
     mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH
+    autoCenter: Phaser.Scale.NO_CENTER // #game-container already centres the canvas
   },
   physics: {
     default: 'arcade',

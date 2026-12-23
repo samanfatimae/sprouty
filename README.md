@@ -78,6 +78,7 @@ sprouty/
         ├── entities/         # Player, NPC, Animals, TreePlot, Collectible & HiddenSeedSpot
         ├── scenes/           # Boot, Preload, MainMenu, WorldSelection, Game, Shop, Completion
         ├── systems/          # Save, Progression, Farming, Inventory, Economy, Dialogue, Quest, Audio
+        ├── art/              # Palettes, painted islands & scenery, procedurally animated characters
         ├── world/            # TopDownMap: ground painting, scenery & solid colliders
         └── ui/               # HUD, DialogueUI, InventoryUI, ShopUI, JournalUI, MapUI, Modals
 ```

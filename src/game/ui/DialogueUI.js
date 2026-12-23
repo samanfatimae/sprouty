@@ -1,3 +1,4 @@
+import { getPortraitUrl } from '../art/characters.js';
 import { UIManager } from './UIManager.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 
@@ -14,7 +15,7 @@ export const DialogueUI = {
         <div class="dialogue-overlay" id="dialogue-backdrop">
           <div class="sprout-card dialogue-box interactive">
             <div class="dialogue-portrait">
-              <img src="${speaker.portrait}" alt="${speaker.name}" />
+              <img src="${getPortraitUrl(speaker.spriteKey)}" alt="${speaker.name}" />
             </div>
             <div class="dialogue-content">
               <div class="dialogue-speaker">

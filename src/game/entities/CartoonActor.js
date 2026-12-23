@@ -1,0 +1,57 @@
+import Phaser from '../phaser.js';
+import { paintCharacter, REST } from '../art/characters.js';
+
+const WIDTH = 190;
+const HEIGHT = 190;
+const FEET_Y = 172;
+const RESOLUTION = 1.5;
+const FRAME_MS = 1000 / 40;
+
+let nextId = 0;
+
+/** A sprite that is repainted from its `pose` as it moves, so no animation frames are needed. */
+export class CartoonActor extends Phaser.GameObjects.Image {
+  constructor(scene, x, y, characterKey, { resolution = RESOLUTION } = {}) {
+    const textureKey = `actor_${nextId++}`;
+    const canvasTexture = scene.textures.createCanvas(textureKey, WIDTH * resolution, HEIGHT * resolution);
+    super(scene, x, y, textureKey);
+    this.setOrigin(0.5, FEET_Y / HEIGHT).setScale(1 / resolution);
+    this.characterKey = characterKey;
+    this.canvasTexture = canvasTexture;
+    this.resolution = resolution;
+    this.pose = { ...REST, time: Math.random() * 10 };
+    this.nextBlink = 1 + Math.random() * 3;
+    this.lastPaint = -Infinity;
+    this.paint();
+    this.once('destroy', () => scene.textures.remove(textureKey));
+  }
+
+  /** Advances breathing and blinking, then repaints. Call after updating the pose. */
+  animate(dt, visible = true) {
+    const { pose } = this;
+    pose.time += dt;
+    this.nextBlink -= dt;
+    if (this.nextBlink < -0.16) this.nextBlink = Math.random() < 0.2 ? 0.12 : 1.6 + Math.random() * 3.2;
+    pose.blink = this.nextBlink < 0 ? Math.sin((-this.nextBlink / 0.16) * Math.PI) : 0;
+
+    const now = this.scene.time.now;
+    if (!visible || now - this.lastPaint < FRAME_MS - 4) return;
+    this.lastPaint = now;
+    this.paint();
+  }
+
+  paint() {
+    const ctx = this.canvasTexture.getContext();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvasTexture.width, this.canvasTexture.height);
+    ctx.setTransform(this.resolution, 0, 0, this.resolution, (WIDTH / 2) * this.resolution, FEET_Y * this.resolution);
+    paintCharacter(ctx, this.characterKey, this.pose);
+    this.canvasTexture.refresh();
+  }
+}
+
+/** Whether something at (x, y) is close enough to the view to be worth repainting. */
+export const isOnScreen = (scene, x, y) => {
+  const v = scene.cameras.main.worldView;
+  return x > v.x - 120 && x < v.right + 120 && y > v.y - 40 && y < v.bottom + 200;
+};

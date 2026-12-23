@@ -2,8 +2,10 @@ export const GAME_WIDTH = 1920;
 export const GAME_HEIGHT = 1080;
 export const WORLD_WIDTH = 3600;
 export const WORLD_HEIGHT = 2000;
+export const SEA_MARGIN = { x: 560, y: 440 }; // open water around the world
+export const CAMERA_ZOOM = 0.8;
 
-// Walkable area: the tree border sits outside of it
+// Everything interactive sits inside; the coastline wobbles around this edge
 export const PLAY_BOUNDS = { left: 110, top: 190, right: WORLD_WIDTH - 110, bottom: WORLD_HEIGHT - 90 };
 
 // Entities are depth-sorted by the y of their feet, offset to stay above the ground
@@ -19,22 +21,6 @@ export function getRegionName(x, y) {
   const ew = x < WORLD_WIDTH / 3 ? 'west' : x > (WORLD_WIDTH * 2) / 3 ? 'east' : '';
   return ns || ew ? `in the ${ns}${ew}` : 'near the middle of the map';
 }
-
-export const ASSET_KEYS = {
-  // Sprouty poses
-  SPROUTY_IDLE: 'sprouty_idle',
-  SPROUTY_WALK_1: 'sprouty_walk_1',
-  SPROUTY_WALK_2: 'sprouty_walk_2',
-  SPROUTY_RUN_1: 'sprouty_run_1',
-  SPROUTY_RUN_2: 'sprouty_run_2',
-  SPROUTY_DIG: 'sprouty_dig',
-  SPROUTY_PLANT: 'sprouty_plant',
-  SPROUTY_WATER: 'sprouty_water',
-  SPROUTY_USE_TOOL: 'sprouty_use_tool',
-  SPROUTY_INTERACT: 'sprouty_interact',
-  SPROUTY_FRONT: 'sprouty_front',
-  SPROUTY_BACK: 'sprouty_back'
-};
 
 export const COLORS = {
   INK: 0x231f20,
