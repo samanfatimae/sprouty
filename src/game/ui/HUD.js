@@ -21,6 +21,7 @@ export const HUD = {
   lastHtml: '',
   lastContextId: null,
   questOpen: false,
+  status: '', // season, weather and height, in worlds that have them
 
   render(worldId, context = null) {
     const el = UIManager.hudEl;
@@ -44,6 +45,7 @@ export const HUD = {
           </div>
           <div class="hud-resources">
             <span class="chip chip-boost" id="hud-boost" hidden></span>
+            ${this.status ? `<span class="chip chip-sky">${this.status}</span>` : ''}
             ${this.resourcesHtml()}
           </div>
         </div>

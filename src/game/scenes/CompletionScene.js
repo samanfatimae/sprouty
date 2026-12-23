@@ -36,7 +36,7 @@ export class CompletionScene extends Phaser.Scene {
           <span class="eyebrow">${isFinalWorld ? 'Adventure complete' : 'World complete'}</span>
           <h2>${world.name} restored</h2>
           <div class="gallery">${missions.map((m) => `<img src="${m.stageArts[4]}" alt="${m.name}" title="${m.name}" />`).join('')}</div>
-          <p>${isFinalWorld ? 'Every tree in all six worlds is alive again.' : next ? `${next.name} is now open.` : 'All 6 trees are thriving.'}</p>
+          <p>${isFinalWorld ? 'Every tree in all seven worlds is alive again.' : next ? `${next.name} is now open.` : 'All 6 trees are thriving.'}</p>
           ${coinChip(`+${this.worldBonusCoins}`)}
           <div class="dialog-actions">
             <button class="btn text" id="comp-stay">Stay here</button>

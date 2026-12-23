@@ -158,9 +158,9 @@ class UIManagerClass {
   }
 
   /** Painting a world keeps the browser busy for a while, so say so first, then start. */
-  cover(title, start) {
+  cover(title, start, note = '') {
     if (!this.coverEl.hidden) return;
-    this.coverEl.innerHTML = `<img src="./assets/icons/Seeds_And_Plants/Sprout.svg" alt="" /><h2>${title}</h2>`;
+    this.coverEl.innerHTML = `<img src="./assets/icons/Seeds_And_Plants/Sprout.svg" alt="" /><h2>${title}</h2>${note ? `<p>${note}</p>` : ''}`;
     this.coverEl.hidden = false;
     requestAnimationFrame(() => requestAnimationFrame(start));
   }

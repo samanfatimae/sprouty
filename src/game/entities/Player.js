@@ -20,6 +20,7 @@ const EVERYDAY = new Set(['step', 'hop']); // the others never come twice in a r
 const RUN_TIME = 0.78; // moves are quicker and higher at a run
 const RUN_HEIGHT = 1.3;
 const AIR_DRIVE = 1.1; // a slight surge in the air, made up for on the ground
+const CLIMB_SPEED = 185;
 const STEP_WEIGHT = 0.5; // the step is lighter than the landing, for a da-DUM rhythm
 const TURN = [['side', false], ['down', false], ['side', true], ['up', false]]; // facings around a twirl
 
@@ -55,6 +56,8 @@ export class Player extends Phaser.GameObjects.Container {
     this.heading = Math.PI / 2;
     this.airborne = false;
     this.skipping = false;
+    this.climbing = false;
+    this.flying = false;
     this.move = null; // set by startBeat()
     this.moveName = 'step';
     this.hopIndex = -1;
@@ -64,6 +67,61 @@ export class Player extends Phaser.GameObjects.Container {
   faceTowards(target) {
     this.flip = target.x < this.x;
     this.facing = 'side';
+  }
+
+  setClimbing(on) {
+    if (this.climbing === on) return;
+    this.climbing = on;
+    const { pose } = this.sprite;
+    pose.action = on ? 'climb' : null;
+    pose.speed = 0;
+    this.reach = 0;
+    if (on) this.facing = 'up';
+  }
+
+  climb(dt, input, face) {
+    const push = Math.max(-1, Math.min(1, input.y));
+    this.moving = Math.abs(push) > 0.05;
+    this.heading = push > 0 ? Math.PI / 2 : -Math.PI / 2;
+    const speed = CLIMB_SPEED * (InventorySystem.isPowerUpActive() || input.run ? 1.5 : 1);
+    this.body.setVelocity((face.gx - this.x) * 6 + input.x * 60, push * speed);
+    const { pose } = this.sprite;
+    pose.speed = this.moving ? 0.7 : 0;
+    if (!this.moving) return;
+    const before = Math.floor(this.reach * 2);
+    this.reach += (Math.abs(push) * speed * dt) / 84; // two rungs a cycle
+    pose.progress = this.reach % 1;
+    pose.phase = this.reach * Math.PI * 2;
+    if (Math.floor(this.reach * 2) !== before) AudioSystem.playStep('wood', 0.55, before % 2 ? 1 : -1);
+  }
+
+  takeOff() {
+    this.halt();
+    this.setClimbing(false);
+    this.flying = true;
+    this.body.enable = false;
+    this.shadow.setVisible(false);
+    this.sprite.pose.action = 'glide';
+    this.setDepth(DEPTH.EFFECTS - 4);
+  }
+
+  /** Hangs below the glider, facing where it goes. */
+  fly(heading, bank) {
+    this.heading = heading;
+    const [dx, dy] = [Math.cos(heading), Math.sin(heading)];
+    this.facing = Math.abs(dx) >= Math.abs(dy) * 0.8 ? 'side' : dy < 0 ? 'up' : 'down';
+    this.flip = dx < 0;
+    this.sprite.setAngle(bank * 13);
+  }
+
+  touchDown(x, y) {
+    this.flying = false;
+    this.sprite.setAngle(0);
+    this.sprite.pose.action = null;
+    this.shadow.setVisible(true);
+    this.body.enable = true;
+    this.body.reset(x, y);
+    this.touchGround(1, 1.5);
   }
 
   halt() {
@@ -98,7 +156,9 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   animateSkip(dt, pose) {
-    if (this.moving && !this.skipping) {
+    if (this.climbing || this.flying) {
+      this.skipping = this.airborne = false;
+    } else if (this.moving && !this.skipping) {
       this.skipping = true;
       this.startBeat(pose, 0);
     } else if (this.skipping) {
@@ -129,7 +189,7 @@ export class Player extends Phaser.GameObjects.Container {
     pose.skip += ((this.skipping ? 1 : 0) - pose.skip) * (1 - Math.exp(-dt * 16));
     if (pose.skip < 0.01) pose.skip = 0;
 
-    const height = lift * (this.move?.height ?? 0);
+    const height = this.flying ? 0 : lift * (this.move?.height ?? 0);
     this.sprite.y = 3 - height;
     this.shadow.setScale(1 - height / 110);
   }
@@ -184,6 +244,14 @@ export class Player extends Phaser.GameObjects.Container {
 
     if (this.isActing) {
       this.halt();
+      return;
+    }
+
+    // Hand over hand up a rope ladder
+    const face = this.map.climbAt(this.x, this.y);
+    this.setClimbing(Boolean(face?.climb));
+    if (this.climbing) {
+      this.climb(dt, input, face);
       return;
     }
 

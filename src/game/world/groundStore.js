@@ -2,7 +2,7 @@ import { LITE } from '../device.js';
 
 // Painting a world's ground takes a phone several seconds, so the result is kept on the device.
 // Raise the number whenever the painted ground changes, or phones go on showing the old one.
-const STORE = 'sprouty-ground-1';
+const STORE = 'sprouty-ground-3';
 
 const ready = new Map();
 const available = LITE && typeof caches !== 'undefined' && typeof createImageBitmap !== 'undefined';

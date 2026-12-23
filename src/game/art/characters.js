@@ -127,6 +127,12 @@ function actionPose(action, k) {
       return { near: [34, -46 - swing * 6], far: [26, -44], squash: 0.03 * swing, lean: 0.1 * swing, tool: 'can', angle: 0.6 * swing };
     case 'plant':
       return { near: [28, -30 + swing * 20], far: [20, -30 + swing * 20], squash: -0.26 * swing, lean: 0.3 * swing, tool: 'seed', angle: 0 };
+    case 'climb': {
+      const pull = Math.sin(k * TAU) * 14;
+      return { near: [17, -84 + pull], far: [-17, -84 - pull], squash: 0.03 * Math.cos(k * TAU * 2), lean: 0.05 * Math.sin(k * TAU) };
+    }
+    case 'glide':
+      return { near: [27, -107], far: [-27, -107], squash: 0.05, lean: 0 };
     default:
       return { near: [32, -62 - swing * 24 + Math.sin(k * 18) * 4], far: null, squash: 0.07 * swing, lean: -0.06 * swing };
   }

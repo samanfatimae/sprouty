@@ -48,9 +48,9 @@ export const GuideSystem = {
     if (seedMissing) {
       QuestSystem.recordClue(active, 'Signboard', active.hintText);
       const { x, y } = active.seedLocation;
-      const where = clueMission ? 'Look for the glow right beside this board!' : `It is ${getRegionName(x, y)}, marked on your map (M).`;
+      const where = clueMission ? 'Look for the glow right beside this board!' : `It is ${getRegionName(world, x, y)}, marked on your map (M).`;
       return { speaker, lines: [`Looking for the ${active.seedName}? ${active.hintText} ${where}`] };
     }
-    return { speaker, lines: targets.map((t) => `${t.title}: ${t.detail}. It is ${getRegionName(t.x, t.y)}.`) };
+    return { speaker, lines: targets.map((t) => `${t.title}: ${t.detail}. It is ${getRegionName(world, t.x, t.y)}.`) };
   }
 };

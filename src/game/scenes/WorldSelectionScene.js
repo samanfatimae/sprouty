@@ -1,5 +1,6 @@
 import Phaser from '../phaser.js';
 import { WORLDS } from '../data/worlds.js';
+import { TREE_MISSIONS } from '../data/trees.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
@@ -68,7 +69,7 @@ export class WorldSelectionScene extends Phaser.Scene {
         <header class="screen-header">
           ${iconButton('ws-back', 'back', 'Main menu', 'tonal')}
           <h2>Worlds</h2>
-          <span class="chip"><img src="./assets/icons/Seeds_And_Plants/Tree.svg" alt="Trees" />${totalTrees}/36</span>
+          <span class="chip"><img src="./assets/icons/Seeds_And_Plants/Tree.svg" alt="Trees" />${totalTrees}/${TREE_MISSIONS.length}</span>
           ${coinChip(coins)}
           ${iconButton('ws-shop', 'store', 'Shop', 'tonal')}
         </header>

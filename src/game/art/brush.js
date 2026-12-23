@@ -102,8 +102,16 @@ export function line(ctx, color, width, points, curved = true) {
   ctx.stroke();
 }
 
+let coarse = false;
+/** For pictures painted so small that specks cover a pixel or two: those become plain squares, and stones lose their grain. */
+export const setCoarse = (on) => (coarse = on);
+
 export function dab(ctx, x, y, rx, ry, color, angle = 0) {
   ctx.fillStyle = color;
+  if (coarse && rx < 3.5) {
+    ctx.fillRect(x - rx, y - ry, rx * 1.8, ry * 1.8);
+    return;
+  }
   ctx.beginPath();
   ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), angle, 0, TAU);
   ctx.fill();
@@ -323,6 +331,10 @@ export function stone(ctx, x, y, rx, h, color, rng, { moss, snow } = {}) {
     3
   );
   form(ctx, body, color, dark);
+  if (coarse && rx < 14) {
+    if (snow) dab(ctx, x, y - h * 0.8, rx * 0.6, h * 0.22, '#fbfdff');
+    return;
+  }
   inside(ctx, body, () => {
     const ridge = [[-0.95, -0.42], [-0.35, -0.5 + tilt], [0.12, -0.38], [0.62, -0.46], [1.1, -0.3]].map(([px, py]) => [x + px * rx, y + (py + rng.range(-0.06, 0.06)) * h]);
     const top = [...smooth(ridge, 3, false), [x + rx * 1.2, y - h * 1.3], [x - rx * 1.2, y - h * 1.3]];

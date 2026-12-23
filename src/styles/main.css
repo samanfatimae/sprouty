@@ -1077,8 +1077,8 @@ kbd {
 /* Map: the picture is the panel */
 .map {
   position: relative;
-  width: min(100%, calc((100vh - var(--pad-t) - var(--pad-b)) * 1.8));
-  aspect-ratio: 9 / 5;
+  width: min(100%, calc((100vh - var(--pad-t) - var(--pad-b)) * var(--ratio, 1.8)));
+  aspect-ratio: var(--ratio, 1.8);
   overflow: hidden;
 }
 

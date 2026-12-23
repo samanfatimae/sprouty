@@ -1,18 +1,20 @@
 import Phaser from '../phaser.js';
-import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, PLAY_BOUNDS, CAMERA_ZOOM, DEPTH, getTrailY } from '../config.js';
+import { SEA_MARGIN, CAMERA_ZOOM, DEPTH } from '../config.js';
 import { LITE, RENDER_SCALE } from '../device.js';
 import { keepGround, takeGround } from './groundStore.js';
 import { Culler } from './Culler.js';
+import { PointIndex, areaOf, createTerrain, traceCoast } from './terrain.js';
 import { THEMES, alpha, getTheme, mix } from '../art/palette.js';
 import {
   BladeBatch, PLUM, WARM, blades, bough, createNoise, createNoise2, dab, fill, flower, form, inside, leaf, line, organic, plank,
-  ribbon, smooth, stone, trace
+  ribbon, setCoarse, smooth, stone, tone, trace
 } from '../art/brush.js';
 import { driftLeaves, paintTree, reeds, toadstool } from '../art/flora.js';
 import { paintCottage } from '../art/props.js';
+import { addFalls, paintFall } from './falls.js';
 import { createWorldTextures, getFog, getProp, getShadow, variantCount } from '../art/objectTextures.js';
 import {
-  createCanvas, createRng, landform, paintCliffs, paintFringe, paintScrub, paintSea, paintShore, paintTop
+  createCanvas, createRng, landform, paintCliffs, paintCrag, paintFringe, paintScrub, paintSea, paintShore, paintTop
 } from '../art/landscape.js';
 
 const GROUND_KEY = 'topdown_ground';
@@ -31,6 +33,7 @@ const LOCAL_ROCK = { snow: 'obj_rock_snow', dune: 'obj_rock_sand' };
 
 const RIVER_HALF = 78;
 const BRIDGE_HALF_HEIGHT = 66;
+const BRIDGE_V = { half: 58, reach: 150 }; // a bridge that runs north to south: half its width, half its length
 // The small knolls; larger hills and valleys give their own size in worlds.js
 const TERRACE = { w: 180, top: 130, bottom: 110, drop: 56 };
 const GATE_HALF = 55; // half the width of steps and slopes
@@ -39,11 +42,11 @@ const GATE_HALF = 55; // half the width of steps and slopes
 const GROUND_SCALE = LITE ? CAMERA_ZOOM * RENDER_SCALE : 0.8;
 const SOFT_SCALE = LITE ? 0.35 : 1; // soft washes and foam can be painted this much smaller and stretched
 const TILE = 2040; // the painted map is cut into textures this size; Phaser repeats powers of two, which bleeds at the edges
-const AREA = (WORLD_WIDTH * WORLD_HEIGHT) / 7200000; // scenery counts below are per 3600x2000 of world
+const AREA_UNIT = 7200000; // scenery counts below are per 3600x2000 of world
+const GROUND_PIXELS = LITE ? 12e6 : 40e6; // the biggest maps are painted more coarsely, to stay below this
 const CLIFF = 105; // drop from the island's top to the sea
-const COAST_CLEARANCE = 150;
 const CELL = 24; // coastline collider grid
-const MASK = 4; // world units per land-mask pixel
+const REGION_CELL = 20;
 const MESA_KEY = 'topdown_mesa';
 const FOG_VARIANTS = 4;
 const CLOUD_PARALLAX = 1.3; // clouds are nearer the camera than the ground, so they slide past faster
@@ -77,48 +80,6 @@ function getArtBounds({ frame, canvas, x: artX, y: artY, width, height }) {
   return bounds;
 }
 
-const ease = (t) => {
-  const k = Math.max(0, Math.min(1, t));
-  return k * k * (3 - 2 * k);
-};
-
-/**
- * Lets a course (trail or river) wander off `base`, returning a function of the distance along it.
- * It passes straight through every pin and bends around `avoid`: [along, across, radius].
- */
-function meander(rng, { from, to, base, reach, wavelength, pins, avoid }) {
-  const STEP = 20;
-  const noise = createNoise(rng);
-  const count = Math.ceil((to - from) / STEP) + 1;
-  const at = (i) => from + i * STEP;
-  const freedom = Array.from({ length: count }, (_, i) => Math.min(1, ...pins.map((pin) => ease((Math.abs(at(i) - pin) - 120) / 240))));
-  let values = freedom.map((k, i) => base(at(i)) + Math.max(-1, Math.min(1, noise((at(i) - from) / wavelength) * 2)) * reach * k);
-  const steerClear = () => {
-    values = values.map((v, i) => {
-      const home = base(at(i));
-      for (const [along, across, r] of avoid) {
-        const d = Math.abs(at(i) - along);
-        if (d >= r) continue;
-        const half = Math.sqrt(r * r - d * d);
-        if (Math.abs(v - across) < half) v = Math.abs(home - across) < half ? home : across + Math.sign(home - across) * half;
-      }
-      return v;
-    });
-  };
-  for (let pass = 0; pass < 14; pass++) {
-    if (pass < 9) steerClear();
-    values = values.map((v, i) => {
-      const smoothed = (values[Math.max(0, i - 1)] + v * 2 + values[Math.min(count - 1, i + 1)]) / 4;
-      return freedom[i] ? smoothed : base(at(i));
-    });
-  }
-  return (t) => {
-    const f = Math.max(0, Math.min(count - 1.001, (t - from) / STEP));
-    const i = Math.floor(f);
-    return values[i] + (values[i + 1] - values[i]) * (f - i);
-  };
-}
-
 /** Shapes and paints a world's island, and owns every solid collider in it. */
 export class TopDownMap {
   constructor(scene, world, missions) {
@@ -130,6 +91,20 @@ export class TopDownMap {
     this.solids = scene.physics.add.staticGroup();
     this.rng = new Phaser.Math.RandomDataGenerator([world.id]); // same scenery on every visit
     this.art = createRng(world.id);
+
+    this.terrain = createTerrain(world.layout, world.id);
+    const { width, height } = this.terrain;
+    this.width = width;
+    this.height = height;
+    this.play = { left: 60, top: 60, right: width - 60, bottom: height - 60 };
+    this.area = (width * height) / AREA_UNIT;
+    this.vast = this.area > 12; // the Grand Realm: painted coarser, with fewer and larger strokes
+    this.mask = this.area > 8 ? 8 : 4; // world units per pixel of the masks below
+    this.groundScale = Math.min(GROUND_SCALE, Math.sqrt(GROUND_PIXELS / ((width + SEA_MARGIN.x * 2) * (height + SEA_MARGIN.y * 2))));
+    this.coasts = traceCoast(this.terrain, this.area > 8 ? 32 : 24);
+    this.landAt = this.buildLandMask();
+    this.shores = this.sampleShores();
+
     this.bridges = world.landforms.filter((l) => l.type === 'bridge').sort((a, b) => a.x - b.x);
     this.regions = this.buildRegions();
     this.landforms = this.buildLandforms();
@@ -138,45 +113,40 @@ export class TopDownMap {
     this.culler = new Culler(scene);
     createWorldTextures(scene.textures, world.id);
     this.mesas = [];
+    this.seasonal = []; // trees that a change of season may dress differently
     this.paths = [];
-    this.planted = []; // [x, y, solid] of trees and clutter
-    // [x, y, clearance]; tall scenery needs room below things it could hide
-    this.taken = [
-      ...world.props.map((p) => [p.x, p.y, 210]),
-      ...world.npcs.map((p) => [p.x, p.y, 190]),
-      ...world.animals.map((p) => [p.x, p.y, 190]),
-      ...world.waterSources.map((p) => [p.x, p.y, 280]),
-      ...world.collectibles.map((p) => [p.x, p.y, 170]),
-      ...missions.map((m) => [m.plotX, m.plotY, 260]),
-      ...missions.map((m) => [m.seedLocation.x, m.seedLocation.y, 190]),
-      ...this.landforms.flatMap((l) => this.gatesOf(l).map((gate) => [...gate.outside, 130])),
-      ...this.signSpots.map((s) => [s.x, s.y, 200])
-    ];
+    this.pathIndex = new PointIndex(120);
+    this.planted = new PointIndex(200); // trees and clutter; data says whether it is solid
+    // data is the clearance; tall scenery needs room below things it could hide
+    this.taken = new PointIndex(300);
+    const take = (x, y, r) => this.taken.add(x, y, r);
+    for (const p of world.props) take(p.x, p.y, 210);
+    for (const p of [...world.npcs, ...world.animals]) take(p.x, p.y, 190);
+    for (const p of world.waterSources) take(p.x, p.y, 280);
+    for (const p of world.collectibles) take(p.x, p.y, 170);
+    for (const p of world.extras ?? []) take(p.x, p.y, p.clear ?? 200);
+    for (const p of world.crags ?? []) { take(p.x, p.y, p.w * 0.6 + 40); take(p.x, p.y - p.h * 0.4, p.w * 0.45); }
+    for (const m of missions) { take(m.plotX, m.plotY, 260); take(m.seedLocation.x, m.seedLocation.y, 190); }
+    for (const l of this.landforms) for (const gate of this.gatesOf(l)) take(...gate.outside, 130);
+    for (const s of this.signSpots) take(s.x, s.y, 200);
     // Real footprints, for anything that winds between them
-    this.footprints = [
-      ...world.props.map((p) => [p.x, p.y - 15, BUILDINGS.has(p.key) ? 165 : 95]),
-      ...world.npcs.map((p) => [p.x, p.y, 75]),
-      ...world.animals.map((p) => [p.x, p.y, 75]),
-      ...world.waterSources.map((p) => [p.x, p.y, 200]),
-      ...missions.map((m) => [m.plotX, m.plotY, 125]),
-      ...missions.map((m) => [m.seedLocation.x, m.seedLocation.y, 55]),
-      ...this.signSpots.map((s) => [s.x, s.y - 20, 90])
-    ];
-    const around = [...this.footprints, ...this.landforms.flatMap((l) => this.circlesAround(l))];
+    this.footprints = new PointIndex(250);
+    const stand = (x, y, r) => this.footprints.add(x, y, r);
+    for (const p of world.props) stand(p.x, p.y - 15, BUILDINGS.has(p.key) ? 165 : 95);
+    for (const p of [...world.npcs, ...world.animals]) stand(p.x, p.y, 75);
+    for (const p of world.waterSources) stand(p.x, p.y, 200);
+    for (const p of world.extras ?? []) stand(p.x, p.y, 90);
+    for (const p of world.crags ?? []) stand(p.x, p.y, p.w * 0.5);
+    for (const m of missions) { stand(m.plotX, m.plotY, 125); stand(m.seedLocation.x, m.seedLocation.y, 55); }
+    for (const s of this.signSpots) stand(s.x, s.y - 20, 90);
 
-    this.trailY = meander(this.art, {
-      from: 0, to: WORLD_WIDTH, base: getTrailY, reach: 210, wavelength: 380,
-      pins: this.bridges.map((b) => b.x), avoid: around
-    });
-    this.rivers = this.bridges.map((b) => this.buildRiver(b, around));
+    this.trails = this.terrain.trails;
+    this.trailIndex = new PointIndex(200);
+    for (const points of this.trails) for (const [x, y] of points) this.trailIndex.add(x, y);
     this.guideSpots = this.placeGuidePosts();
-    this.taken.push(...this.guideSpots.map((s) => [s.x, s.y, 210]));
-    this.footprints.push(...this.guideSpots.map((s) => [s.x, s.y - 20, 90]));
+    for (const s of this.guideSpots) { take(s.x, s.y, 210); stand(s.x, s.y - 20, 90); }
     this.ponds = world.waterSources.map((ws) => ({ ...ws, shore: organic(this.art, ws.x, ws.y, this.art.range(116, 134), this.art.range(64, 76), { wobble: 0.2, count: 9, step: 6 }) }));
 
-    this.coast = this.buildCoast();
-    this.islands = this.splitByRivers(this.coast);
-    this.landAt = this.buildLandMask();
     this.buildPaths();
     this.drawGround();
     this.addCoastColliders();
@@ -188,6 +158,8 @@ export class TopDownMap {
     for (const s of this.signSpots) s.solid = this.addSolid(s.x, s.y - 8, 140, 18);
     for (const s of this.guideSpots) this.addSolid(s.x, s.y - 8, 170, 18);
     for (const m of missions) this.addSolid(m.plotX, m.plotY - 6, 44, 18);
+    this.addCrags();
+    addFalls(this);
     this.addMesas();
     this.addTrees();
     this.addClutter();
@@ -197,72 +169,178 @@ export class TopDownMap {
 
   // --- Regions, hills and valleys ----------------------------------------------
 
-  /** Scatters regions over a loose grid, dealing out looks so that neighbours tend to differ. */
+  /**
+   * Scatters regions over a loose grid, dealing out looks so that neighbours tend to differ. A world made of
+   * several lands does so for each land. The result is kept as a grid of region numbers, as it is asked for constantly.
+   */
   buildRegions() {
-    const { art, theme } = this;
-    const looks = [theme, ...theme.regions.map((r) => ({ ...theme, ...r }))];
-    const [cols, rows] = [4, 2];
-    const first = Math.floor(art.next() * looks.length);
+    const { art, terrain, width, height } = this;
     this.warp = [createNoise2(art), createNoise2(art)];
-    return Array.from({ length: cols * rows }, (_, i) => {
-      const [col, row] = [i % cols, Math.floor(i / cols)];
-      return {
-        x: ((col + art.range(0.2, 0.8)) / cols) * WORLD_WIDTH,
-        y: ((row + art.range(0.2, 0.8)) / rows) * WORLD_HEIGHT,
-        look: looks[(first + col + row * 2) % looks.length]
-      };
-    });
-  }
+    const regions = [];
+    const scatter = (part, theme, left, top, w, h) => {
+      const looks = [theme, ...theme.regions.map((r) => ({ ...theme, ...r }))];
+      const [cols, rows] = [Math.max(2, Math.round(w / 1350)), Math.max(2, Math.round(h / 1400))];
+      const first = Math.floor(art.next() * looks.length);
+      for (let i = 0; i < cols * rows; i++) {
+        const [col, row] = [i % cols, Math.floor(i / cols)];
+        regions.push({
+          part,
+          x: left + ((col + art.range(0.2, 0.8)) / cols) * w,
+          y: top + ((row + art.range(0.2, 0.8)) / rows) * h,
+          look: looks[(first + col + row * 2) % looks.length]
+        });
+      }
+    };
+    scatter(null, this.theme, 0, 0, width, height);
+    for (const p of terrain.parts) scatter(p, getTheme(p.id), p.x, p.y, p.layout.width, p.layout.height);
 
-  regionAt(x, y) {
-    const [wx, wy] = [x + (this.warp[0](x / 260, y / 260) - 0.5) * 520, y + (this.warp[1](x / 260, y / 260) - 0.5) * 520];
-    let best = null;
-    let nearest = Infinity;
-    for (const r of this.regions) {
-      const d = (r.x - wx) ** 2 + (r.y - wy) ** 2;
-      if (d < nearest) [nearest, best] = [d, r.look];
+    this.regionCols = Math.ceil(width / REGION_CELL) + 1;
+    this.regionRows = Math.ceil(height / REGION_CELL) + 1;
+    this.regionGrid = new Uint8Array(this.regionCols * this.regionRows);
+    for (let r = 0; r < this.regionRows; r++) {
+      for (let c = 0; c < this.regionCols; c++) {
+        const [x, y] = [c * REGION_CELL, r * REGION_CELL];
+        const [wx, wy] = [x + (this.warp[0](x / 260, y / 260) - 0.5) * 520, y + (this.warp[1](x / 260, y / 260) - 0.5) * 520];
+        const part = terrain.parts.length ? terrain.partAt(x * 0.6 + wx * 0.4, y * 0.6 + wy * 0.4) : null;
+        let nearest = Infinity;
+        regions.forEach((region, i) => {
+          if (region.part !== part) return;
+          const d = (region.x - wx) ** 2 + (region.y - wy) ** 2;
+          if (d < nearest) [nearest, this.regionGrid[r * this.regionCols + c]] = [d, i];
+        });
+      }
     }
-    return best;
+    return regions;
   }
 
+  regionOf(x, y) {
+    const c = Math.max(0, Math.min(this.regionCols - 1, Math.round(x / REGION_CELL)));
+    const r = Math.max(0, Math.min(this.regionRows - 1, Math.round(y / REGION_CELL)));
+    return this.regions[this.regionGrid[r * this.regionCols + c]];
+  }
+  regionAt(x, y) {
+    return this.regionOf(x, y).look;
+  }
+
+  /** The world whose land this is: this one, or one of those a larger world is made of. */
+  landIdAt(x, y) {
+    return this.regionOf(x, y).part?.id ?? this.world.id;
+  }
   /** Colours and plants for a spot, valley floors included. */
   themeAt(x, y) {
     const l = this.landformAt(x, y);
-    return l?.type === 'valley' ? l.theme : this.regionAt(x, y);
+    return l?.type === 'valley' || l?.look ? l.theme : this.regionAt(x, y);
   }
 
-  /** Raised hills and sunken valleys, outer ones first so that a knoll can stand on a hill. */
+  /**
+   * Raised hills and sunken valleys, outer ones first so that a knoll can stand on a hill.
+   * `elevation` is how far a hilltop lies above the sea-level ground, all the hills below it included.
+   */
   buildLandforms() {
     const { theme } = this;
-    return this.world.landforms
+    const forms = this.world.landforms
       .filter((l) => l.type !== 'bridge')
       .map((l) => {
         const knoll = l.type === 'terrace';
         const form = knoll ? { ...TERRACE, x: l.x, y: l.y, type: 'hill', knoll } : { ...l, top: l.h, bottom: l.h };
-        form.theme = form.type === 'valley' ? { ...theme, ...theme.valley } : this.regionAt(l.x, l.y);
-        form.points = knoll ? this.buildKnoll(form) : this.buildOutline(form);
+        if (l.south) this.measureLedge(form);
+        else form.gx = l.x + (l.gate || 0);
+        const local = this.regionAt(form.x, form.y);
+        form.theme = l.look ? { ...theme, ...l.look } : form.type === 'valley' ? { ...local, ...getTheme(this.landIdAt(form.x, form.y)).valley } : local;
+        form.points = knoll ? this.buildKnoll(form) : l.south ? this.buildLedge(form) : this.buildOutline(form);
         return form;
       })
       .sort((a, b) => Number(Boolean(a.knoll)) - Number(Boolean(b.knoll)));
+    this.landforms = [];
+    for (const l of forms) {
+      if (l.up) {
+        l.elevation = l.up;
+        l.drops = new Map();
+        for (const p of l.points) l.drops.set(p, (l.drop = this.findDrop(l, ...p) ?? l.drop ?? l.up));
+        l.drop = this.findDrop(l, l.gx, l.gy); // at the way up
+      } else {
+        l.gy ??= l.y + l.bottom;
+        const below = this.landformAt(l.gx, l.gy + l.drop + 30);
+        l.elevation = l.type === 'hill' ? l.drop + (below?.elevation ?? 0) : 0;
+      }
+      this.landforms.push(l);
+    }
+    return this.landforms;
+  }
+  /** How far the rock drops from a mountain rim at (x, y): down to the highest ground that shows at the foot of it. */
+  findDrop(l, x, y) {
+    for (const up of [...new Set([...this.landforms.map((o) => o.elevation), 0])].filter((e) => e < l.up).sort((a, b) => b - a)) {
+      if (this.elevationAt(x, y + l.up - up + 8) === up) return l.up - up;
+    }
+    return null;
+  }
+
+  /** Height of a landform's rock face below a point of its rim, or below the rim nearest to that point. */
+  dropAt(l, p) {
+    if (!l.drops) return l.drop;
+    const known = l.drops.get(p);
+    if (known !== undefined) return known;
+    let [best, drop] = [Infinity, l.drop];
+    for (const [q, d] of l.drops) {
+      const far = Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]);
+      if (far < best) [best, drop] = [far, d];
+    }
+    return drop;
+  }
+
+  /** Centre, size and way up of a mountain ledge, from its two rims. */
+  measureLedge(l) {
+    const all = [...l.south, ...l.north];
+    const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    l.x = (left + right) / 2;
+    l.y = (top + bottom) / 2;
+    l.w = (right - left) / 2;
+    l.top = l.bottom = (bottom - top) / 2;
+    l.tier = l.up;
+    l.gx = l.gate;
+    const i = l.south.findIndex(([x]) => x > l.gx);
+    const [[ax, ay], [bx, by]] = [l.south[i - 1], l.south[i]];
+    l.gy = Math.round(ay + ((by - ay) * (l.gx - ax)) / (bx - ax));
+  }
+
+  /** The outline of a mountain ledge: its two rims, broken up by small notches, with a level stretch at the way up. */
+  buildLedge(l) {
+    const { art } = this;
+    const rough = (rim) => rim.flatMap(([x, y], i) => {
+      if (!i) return [[x, y]];
+      const [ax, ay] = rim[i - 1];
+      return [[ax + (x - ax) * art.range(0.38, 0.62) + art.range(-10, 10), (ay + y) / 2 + art.range(-34, 34)], [x, y]];
+    });
+    const g = GATE_HALF + 14;
+    const south = rough(l.south).filter(([x]) => Math.abs(x - l.gx) > g + 45);
+    const split = south.findIndex(([x]) => x > l.gx);
+    south.splice(split, 0, [l.gx - g, l.gy], [l.gx + g, l.gy]);
+    return smooth([...rough(l.north), ...south.reverse()], 16);
   }
 
   /** Uneven rim, clockwise. Only the gaps for the steps and the slope, top and bottom, are fixed. */
   buildOutline(l) {
     const { art } = this;
+    const loose = l.tier === undefined ? 1 : 0.35; // ledges of a mountain must keep their width
+    const gate = l.gx - l.x;
     const quarter = (from, y) =>
       Array.from({ length: 5 }, (_, i) => {
         const a = from + ((i + 0.5 + art.range(-0.25, 0.25)) / 5) * (Math.PI / 2);
         const [c, s] = [Math.cos(a), Math.sin(a)];
-        const k = 1 + art.range(-0.07, 0.06);
+        const k = 1 + art.range(-0.07, 0.06) * loose;
         return [Math.sign(c) * Math.abs(c) ** 0.62 * l.w * k, Math.sign(s) * Math.abs(s) ** 0.62 * y * k];
-      }).filter(([x]) => Math.abs(x) > GATE_HALF + 60);
+      }).filter(([x, py]) => Math.abs(x - (py > 0 ? gate : 0)) > GATE_HALF + 60);
     const g = GATE_HALF + 14;
+    const north = [...quarter(Math.PI, l.top), [-g, -l.top], [g, -l.top], ...quarter(Math.PI * 1.5, l.top)];
+    const south = [...quarter(0, l.bottom), ...quarter(Math.PI / 2, l.bottom)];
+    const split = south.filter(([x]) => x > gate).length; // where the steps go
     return smooth(
       [
-        ...quarter(Math.PI, l.top), [-g, -l.top], [g, -l.top], ...quarter(Math.PI * 1.5, l.top),
-        ...quarter(0, l.bottom), [g, l.bottom], [-g, l.bottom], ...quarter(Math.PI / 2, l.bottom)
+        ...north,
+        ...south.slice(0, split), [gate + g, l.bottom], [gate - g, l.bottom], ...south.slice(split)
       ].map(([x, y]) => [l.x + x, l.y + y]),
-      10
+      l.tier === undefined ? 10 : 16
     );
   }
 
@@ -271,6 +349,7 @@ export class TopDownMap {
    * Hills have their steps to the south, valleys to the north.
    */
   gatesOf(l) {
+    if (l.sealed) return []; // only to be reached through the air
     const [north, south] = [l.y - l.top, l.y + l.bottom];
     if (l.type === 'valley') {
       return [
@@ -278,34 +357,40 @@ export class TopDownMap {
         { kind: 'slope', outside: [l.x, south + 55], inside: [l.x, south - 50] }
       ];
     }
-    const steps = { kind: 'steps', outside: [l.x, south + l.drop + 32], inside: [l.x, south - 40] };
-    return l.knoll ? [steps] : [steps, { kind: 'slope', outside: [l.x, north - 55], inside: [l.x, north + 50] }];
+    const steps = { kind: 'steps', outside: [l.gx, l.gy + l.drop + 32], inside: [l.gx, l.gy - 40] };
+    return l.knoll || l.tier !== undefined ? [steps] : [steps, { kind: 'slope', outside: [l.x, north - 55], inside: [l.x, north + 50] }];
   }
 
-  /** Circles that keep the trail and rivers off a landform. */
-  circlesAround(l) {
-    const fall = l.type === 'hill' ? l.drop : 0;
-    const r = (l.top + l.bottom + fall) / 2 + 75;
-    const reach = Math.max(0, l.w - (l.top + l.bottom) / 4);
-    const count = Math.max(1, Math.ceil(reach / 60));
-    return Array.from({ length: count * 2 + 1 }, (_, i) => [l.x + (i / count - 1) * reach, l.y + (l.bottom - l.top + fall) / 2, r]);
+  /** Whether a landform's rim encloses a spot. */
+  encloses(l, x, y) {
+    if (Math.abs(x - l.x) > l.w * 1.15 || y < l.y - l.top * 1.15 || y > l.y + l.bottom * 1.15) return false;
+    let within = false;
+    l.points.forEach(([ax, ay], i) => {
+      const [bx, by] = l.points[(i + 1) % l.points.length];
+      if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) within = !within;
+    });
+    return within;
   }
 
   /** The highest or deepest landform whose rim encloses a spot, if any. */
   landformAt(x, y) {
-    let found = null;
-    for (const l of this.landforms ?? []) {
-      if (Math.abs(x - l.x) > l.w * 1.15 || y < l.y - l.top * 1.15 || y > l.y + l.bottom * 1.15) continue;
-      let within = false;
-      l.points.forEach(([ax, ay], i) => {
-        const [bx, by] = l.points[(i + 1) % l.points.length];
-        if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) within = !within;
-      });
-      if (within) found = l;
-    }
-    return found;
+    for (let i = this.landforms.length - 1; i >= 0; i--) if (this.encloses(this.landforms[i], x, y)) return this.landforms[i];
+    return null;
   }
 
+  /**
+   * Height of the ground under a flier. The picture shows a hilltop shifted up by its height, so (x, y) is measured
+   * on the plane of the lowest ground, and what is found there appears at y - height.
+   */
+  heightBelow(x, y) {
+    let height = 0;
+    for (const l of this.landforms) if (l.elevation > height && this.encloses(l, x, y - l.elevation)) height = l.elevation;
+    return height;
+  }
+
+  elevationAt(x, y) {
+    return this.landformAt(x, y)?.elevation ?? 0;
+  }
   /** Edges with a rock face below them: a hill's southern rim or a valley's northern one. */
   wallsOf(l) {
     return l.points
@@ -315,15 +400,25 @@ export class TopDownMap {
 
   /** Marks rims and rock faces: 2 on or right beside them, 1 close by, 0 elsewhere. */
   buildRimMask() {
-    const [width, height] = [WORLD_WIDTH / MASK, WORLD_HEIGHT / MASK];
+    const { mask } = this;
+    const [width, height] = [Math.ceil(this.width / mask), Math.ceil(this.height / mask)];
     const ctx = createCanvas(width, height).getContext('2d');
-    ctx.scale(1 / MASK, 1 / MASK);
-    for (const [color, reach] of [['#ff0000', 58], ['#00ff00', 20]]) {
-      for (const l of this.landforms) {
+    ctx.scale(1 / mask, 1 / mask);
+    for (const l of this.landforms) {
+      // A higher ledge covers whatever rims run beneath it
+      if (l.up) {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        l.points.forEach(([x, y]) => ctx.lineTo(x, y));
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [color, reach] of [['#ff0000', 58], ['#00ff00', 20]]) {
         ctx.fillStyle = ctx.strokeStyle = color;
         ctx.lineWidth = reach * 2;
         ctx.lineJoin = 'round';
-        const shapes = [l.points, ...this.wallsOf(l).map(([a, b]) => [a, b, [b[0], b[1] + l.drop], [a[0], a[1] + l.drop]])];
+        const shapes = [l.points, ...this.wallsOf(l).map(([a, b]) => [a, b, [b[0], b[1] + this.dropAt(l, a)], [a[0], a[1] + this.dropAt(l, a)]])];
         for (const points of shapes) {
           ctx.beginPath();
           points.forEach(([x, y]) => ctx.lineTo(x, y));
@@ -334,11 +429,11 @@ export class TopDownMap {
       }
     }
     const { data } = ctx.getImageData(0, 0, width, height);
+    const marks = new Uint8Array(width * height);
+    for (let i = 0; i < marks.length; i++) marks[i] = data[i * 4 + 3] < 128 ? 0 : data[i * 4 + 1] > 127 ? 2 : 1;
     return (x, y) => {
-      const [col, row] = [Math.floor(x / MASK), Math.floor(y / MASK)];
-      if (col < 0 || row < 0 || col >= width || row >= height) return 0;
-      const i = (row * width + col) * 4;
-      return data[i + 3] < 128 ? 0 : data[i + 1] > 127 ? 2 : 1;
+      const [col, row] = [Math.floor(x / mask), Math.floor(y / mask)];
+      return col < 0 || row < 0 || col >= width || row >= height ? 0 : marks[row * width + col];
     };
   }
 
@@ -359,14 +454,17 @@ export class TopDownMap {
       const bridge = this.bridges.find((b) => Math.abs(b.x - x) < 130 && Math.abs(b.y - y) < 80);
       const hill = this.landformAt(x, y);
       const spots = [];
-      if (bridge) for (const dx of [-255, 255, -330, 330]) for (const dy of [-120, 150]) spots.push([bridge.x + dx, bridge.y + dy]);
+      if (bridge?.dir === 'v') for (const dy of [260, 320, -230, -300]) for (const dx of [170, -170, 220, -220]) spots.push([bridge.x + dx, bridge.y + dy]);
+      else if (bridge) for (const dx of [-255, 255, -330, 330]) for (const dy of [-120, 150]) spots.push([bridge.x + dx, bridge.y + dy]);
       else {
         if (hill?.knoll) for (const dx of [175, -175]) for (const dy of [10, 45]) spots.push([hill.x + dx, hill.y + hill.bottom + hill.drop + dy]);
         for (let r = 130; r < 420; r += 30) for (const a of [-0.5, 0.35, -1.1, 0.9, -2.2, 2.4, -1.6, 1.6, 3.1]) spots.push([x + Math.cos(a) * r * 1.2, y + Math.sin(a) * r]);
       }
       const open = (k) => ([sx, sy]) =>
         [-105, 0, 105].every((dx) => this.rimAt(sx + dx, sy) < 2) &&
-        (bridge || this.bridges.every((b) => Math.abs(b.x - sx) > 260)) &&
+        this.isLand(sx, sy, 110) &&
+        (!hill || hill.knoll || this.landformAt(sx, sy) === hill) &&
+        (bridge || this.bridges.every((b) => Math.hypot(b.x - sx, b.y - sy) > 260)) &&
         busy.every(([bx, by, r]) => Math.hypot(bx - sx, (by - sy) * 1.3) > r * k);
       const [sx, sy] = spots.find(open(1)) || spots.find(open(0.75)) || spots.find(open(0.5)) || spots[0];
       busy.push([sx, sy, 260]);
@@ -374,148 +472,56 @@ export class TopDownMap {
     });
   }
 
-  /** Boards along the trail that point to whatever Sprouty should do next. */
+  /** Boards along the trails that point to whatever Sprouty should do next. */
   placeGuidePosts() {
+    const { terrain, trails } = this;
+    const own = terrain.parts.length ? this.world.layout.trails.length : trails.length;
     const posts = [];
-    for (let i = 0; i < 3; i++) {
-      const goal = 700 + i * ((WORLD_WIDTH - 1400) / 2);
-      search: for (let d = 0; d < 600; d += 30) {
-        for (const x of [goal + d, goal - d]) {
-          for (const dy of [-85, 175]) {
-            const y = this.trailY(x) + dy;
-            const clear =
-              x > 300 && x < WORLD_WIDTH - 300 && !this.isNearRiver(x, 190, y) && [-140, 0, 140].every((dx) => !this.rimAt(x + dx, y)) &&
-              [-130, 0, 130].every((dx) => { const t = this.trailY(x + dx); return dy < 0 ? t - y > 52 : y - t > 125; }) &&
-              this.footprints.every(([fx, fy, r]) => Math.hypot(fx - x, fy - (y - 40)) > r + 110);
-            if (!clear) continue;
-            posts.push({ x: Math.round(x), y: Math.round(y) });
-            break search;
+    trails.forEach((points, n) => {
+      const count = n >= own ? 1 : n || terrain.parts.length ? 2 : 3;
+      for (let i = 0; i < count; i++) {
+        const goal = Math.round(((i + 0.45) / count) * points.length);
+        search: for (let d = 0; d < points.length / count / 2; d++) {
+          for (const at of [goal + d, goal - d]) {
+            if (!points[at]) continue;
+            for (const dy of [-85, 175]) {
+              const [x, y] = [points[at][0], points[at][1] + dy];
+              const clear =
+                this.isLand(x, y, 150) && [-140, 0, 140].every((dx) => !this.rimAt(x + dx, y)) &&
+                this.bridges.every((b) => Math.hypot(b.x - x, b.y - y) > 270) &&
+                !this.trailIndex.some(x, y, 150, (p) => p.y - y < 52 && y - p.y < 125) &&
+                !this.footprints.some(x, y - 40, 310, (p) => Math.hypot(p.x - x, p.y - (y - 40)) < p.data + 110) &&
+                posts.every((p) => Math.hypot(p.x - x, p.y - y) > 700);
+              if (!clear) continue;
+              posts.push({ x: Math.round(x), y: Math.round(y) });
+              break search;
+            }
           }
         }
       }
-    }
+    });
     return posts;
   }
-
   // --- Island shape ----------------------------------------------------------
 
-  /** Ragged coastline (clockwise) that always keeps clear of everything the player needs to reach. */
-  buildCoast() {
-    const { left, right, top, bottom } = PLAY_BOUNDS;
-    const cx = (left + right) / 2;
-    const cy = (top + bottom) / 2;
-    const keep = this.taken.map(([x, y]) => [x, y, COAST_CLEARANCE]);
-    for (const l of this.landforms) {
-      const fall = l.type === 'hill' ? l.drop : 0;
-      for (const k of [-1, -0.5, 0, 0.5, 1]) keep.push([l.x + k * l.w, l.y - l.top + 10, 110], [l.x + k * l.w, l.y + l.bottom + fall, 110]);
-    }
-    for (let x = 190; x <= WORLD_WIDTH - 190; x += 60) keep.push([x, this.trailY(x), 130]);
-
-    const count = 68;
-    const edge = (i, outset) => {
-      const angle = (i / count) * Math.PI * 2;
-      const c = Math.cos(angle);
-      const s = Math.sin(angle);
-      return [
-        cx + Math.sign(c) * Math.abs(c) ** 0.42 * ((right - left) / 2 + outset),
-        cy + Math.sign(s) * Math.abs(s) ** 0.42 * ((bottom - top) / 2 + outset)
-      ];
-    };
-    const outsets = Array.from({ length: count }, (_, i) => {
-      // March in from the sea towards a random depth, stopping short of anything important
-      const depth = this.art.next() < 0.6 ? this.art.range(150, 520) : this.art.range(-60, 90);
-      let reached = 100;
-      for (let outset = 100; outset >= -depth; outset -= 10) {
-        const [ex, ey] = edge(i, outset);
-        if (keep.some(([x, y, r]) => Math.hypot(x - ex, y - ey) < r)) break;
-        reached = outset;
-      }
-      return reached;
-    });
-    // Coves widen gradually instead of cutting in as spikes; this only ever adds land
-    const SLOPE = 105;
-    for (let pass = 0; pass < 6; pass++) {
-      for (let i = 0; i < count; i++) {
-        const neighbours = Math.max(outsets[(i + 1) % count], outsets[(i + count - 1) % count]);
-        outsets[i] = Math.max(outsets[i], neighbours - SLOPE);
+  /** Points along every open shore with the direction of the sea, for beaches and fog. */
+  sampleShores() {
+    const spots = [];
+    for (const loop of this.coasts) {
+      if (Math.abs(areaOf(loop)) < 200000) continue;
+      const step = Math.max(8, Math.round(loop.length / Math.max(6, Math.round((loop.length * 13) / 270))));
+      for (let i = 0; i < loop.length; i += step) {
+        const [ax, ay] = loop[(i + loop.length - 5) % loop.length];
+        const [bx, by] = loop[(i + 5) % loop.length];
+        const len = Math.hypot(bx - ax, by - ay) || 1;
+        const [nx, ny] = [(by - ay) / len, -(bx - ax) / len];
+        const [x, y] = loop[i];
+        // Rivers are too narrow for either
+        if (![260, 420].some((d) => this.landAt(x + nx * d, y + ny * d + Math.max(0, ny) * CLIFF))) spots.push({ x, y, nx, ny });
       }
     }
-    this.headlands = outsets.map((outset, i) => edge(i, outset));
-    // Curves between the headlands, then small nicks and knuckles along the rock
-    const curve = smooth(this.headlands, 13);
-    const noise = createNoise(this.art);
-    const total = curve.length;
-    return curve.map(([x, y], i) => {
-      const [ax, ay] = curve[(i + total - 1) % total];
-      const [bx, by] = curve[(i + 1) % total];
-      const len = Math.hypot(bx - ax, by - ay) || 1;
-      const fade = Math.min(1, i / 12, (total - i) / 12); // so the loop closes cleanly
-      const push = (noise(i / 9) * 15 + noise(i / 2.6 + 90) * 6) * fade;
-      return [x + ((by - ay) / len) * push, y - ((bx - ax) / len) * push];
-    });
+    return spots;
   }
-
-  buildRiver(b, around) {
-    const course = meander(this.art, {
-      from: -100, to: WORLD_HEIGHT + 200, base: () => b.x, reach: 210, wavelength: 300, pins: [b.y],
-      avoid: around.filter(([x]) => Math.abs(x - b.x) > RIVER_HALF).map(([x, y, r]) => [y, x, r + RIVER_HALF + 22])
-    });
-    const swell = createNoise(this.art);
-    const free = (y) => ease((Math.abs(y - b.y) - 100) / 160);
-    return {
-      course,
-      half: (y, side) => RIVER_HALF + 6 + (swell(y / 130 + side * 50) * 17 + swell(y / 37 + side * 90) * 5) * free(y)
-    };
-  }
-
-  riverEdge(b, side, y) {
-    const river = this.rivers[this.bridges.indexOf(b)];
-    return river.course(y) + side * river.half(y, side);
-  }
-
-  splitByRivers(coast) {
-    // Densify, so crossings land close to the river edge
-    const dense = coast.flatMap((a, i) => {
-      const b = coast[(i + 1) % coast.length];
-      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 12);
-      return Array.from({ length: n }, (_, k) => ({
-        x: a[0] + ((b[0] - a[0]) * k) / n, y: a[1] + ((b[1] - a[1]) * k) / n, corner: k === 0
-      }));
-    });
-    const pieces = [];
-    for (let i = 0; i <= this.bridges.length; i++) {
-      const west = this.bridges[i - 1];
-      const east = this.bridges[i];
-      const beyondEast = (p) => east && p.x > this.riverEdge(east, -1, p.y);
-      const beyondWest = (p) => west && p.x < this.riverEdge(west, 1, p.y);
-      const within = dense.map((p) => !beyondEast(p) && !beyondWest(p));
-      const start = within.findIndex((ok, k) => ok && !within[(k + dense.length - 1) % dense.length]);
-      const from = Math.max(0, start);
-      const points = [];
-      for (let k = 0; k < dense.length; k++) {
-        const at = (from + k) % dense.length;
-        const p = dense[at];
-        const leaving = within[at] && !within[(at + 1) % dense.length];
-        const entering = within[at] && !within[(at + dense.length - 1) % dense.length];
-        if (within[at] && (p.corner || leaving || entering)) points.push([p.x, p.y]);
-        if (!leaving) continue;
-        // Follow the river bank to where the coast resumes
-        const out = dense[(at + 1) % dense.length];
-        let back = at + 1;
-        while (!within[back % dense.length]) back++;
-        const endY = dense[back % dense.length].y;
-        const [river, side] = beyondEast(out) ? [east, -1] : [west, 1];
-        const steps = Math.max(1, Math.round(Math.abs(endY - p.y) / 14));
-        for (let n = 1; n < steps; n++) {
-          const y = p.y + ((endY - p.y) * n) / steps;
-          points.push([this.riverEdge(river, side, y), y]);
-        }
-      }
-      pieces.push(points);
-    }
-    return pieces;
-  }
-
   /** Knoll with an uneven rim; only the gap at the steps is fixed. */
   buildKnoll(t) {
     const { w: halfW, top, bottom } = TERRACE;
@@ -533,44 +539,57 @@ export class TopDownMap {
     );
   }
 
-  /** Footpaths that branch off the trail (or each other) to everything worth visiting. */
+  addPath(path) {
+    this.paths.push(path);
+    for (const [x, y] of path.points) this.pathIndex.add(x, y, path);
+    return path;
+  }
+
+  /** Footpaths that branch off the trails (or each other) to everything worth visiting. */
   buildPaths() {
     const { art, world } = this;
-    const trail = [];
-    for (let x = 150; x <= WORLD_WIDTH - 150; x += 20) trail.push([x, this.trailY(x)]);
-    this.paths.push({ points: trail, width: 78 });
+    for (const points of this.trails) this.addPath({ points, width: 78, trail: true });
 
     // Inside a hill or valley, paths start from its gates instead of the trail
-    const starts = new Map([[null, this.paths]]);
+    const starts = new Map();
     for (const l of this.landforms) {
       const gates = this.gatesOf(l);
       starts.set(l, gates.map((gate) => ({ points: [gate.inside] })));
       for (const { kind, outside, inside: [ix, iy] } of gates) {
         if (kind === 'steps') continue;
         const [ox, oy] = outside;
-        this.paths.push({ points: smooth([[ox, oy], [ox + art.range(-6, 6), (oy + iy) / 2], [ix, iy]], 12, false), width: 78, on: l, slope: true });
+        this.addPath({ points: smooth([[ox, oy], [ox + art.range(-6, 6), (oy + iy) / 2], [ix, iy]], 12, false), width: 78, on: l, slope: true });
       }
     }
 
+    // How far the open ground's paths are from a spot
+    const reachTo = (x, y) => {
+      for (let reach = 200; reach < 3000; reach *= 1.6) {
+        let nearest = Infinity;
+        this.pathIndex.some(x, y, reach, (p) => { if (!p.data.on) nearest = Math.min(nearest, Math.hypot(p.x - x, p.y - y)); return false; });
+        if (nearest <= reach) return nearest;
+      }
+      return 3000;
+    };
     const goals = [
       ...this.missions.map((m) => [m.plotX, m.plotY + 45]),
-      ...world.npcs.map((n) => [n.x, n.y + 26]),
+      ...[...world.npcs, ...(world.extras ?? [])].map((n) => [n.x, n.y + 26]),
       ...this.ponds.map((p) => [p.x + art.range(-60, 60), p.y + 112]),
       ...this.landforms.flatMap((l) => this.gatesOf(l).map((gate) => gate.outside)),
-      ...this.landforms.filter((l) => !l.knoll).map((l) => this.gatesOf(l)[1].inside), // a way right across
+      ...this.landforms.flatMap((l) => (l.knoll ? [] : this.gatesOf(l).slice(1).map((gate) => gate.inside))), // a way right across
       ...world.props.filter((p) => BUILDINGS.has(p.key)).map((p) => [p.x, p.y + 28])
-    ].sort((a, b) => Math.abs(a[1] - this.trailY(a[0])) - Math.abs(b[1] - this.trailY(b[0])));
+    ].map((goal) => ({ goal, far: reachTo(...goal) })).sort((a, b) => a.far - b.far);
 
-    for (const [gx, gy] of goals) {
+    for (const { goal: [gx, gy], far } of goals) {
       let best = null;
       const on = this.landformAt(gx, gy);
-      const from = starts.get(on);
+      const from = on ? starts.get(on) : null;
+      if (from && !from.length) continue; // no way up on foot
+      const nearby = on ? null : this.pathIndex.within(gx, gy, far + 260).filter((p) => !p.data.on);
+      if (nearby && !nearby.length) continue;
       for (let attempt = 0; attempt < 40; attempt++) {
-        const path = attempt % 3 && !on ? from[0] : art.pick(from);
-        if (path.on && path.on !== on) continue;
-        const near = on ? path.points : path.points.filter(([x, y]) => Math.hypot(x - gx, y - gy) < Math.abs(gy - this.trailY(gx)) + 260);
-        if (!near.length) continue;
-        const [sx, sy] = art.pick(near);
+        const spot = on ? null : art.pick(nearby);
+        const [sx, sy] = on ? art.pick(art.pick(from).points) : [spot.x, spot.y];
         const len = Math.hypot(gx - sx, gy - sy);
         const [nx, ny] = [-(gy - sy) / len, (gx - sx) / len];
         if (len < 60) {
@@ -579,13 +598,13 @@ export class TopDownMap {
           break;
         }
         // Swing out one way, then usually back the other, with a few smaller kinks
-        const swing = art.pick([-1, 1]) * art.range(0.12, 0.3) * len;
+        const swing = art.pick([-1, 1]) * art.range(0.12, 0.3) * len * (on?.tier === undefined ? 1 : 0.3);
         const back = swing * art.range(-0.9, 0.5);
         const count = Math.max(3, Math.round(len / 75));
         const mids = Array.from({ length: count - 1 }, (_, i) => {
-          const t = (i + 1) / count;
-          const out = Math.sin(Math.PI * t) * (swing * (1 - t) + back * t) * 1.5 + art.range(-13, 13);
-          return [sx + (gx - sx) * t + nx * out, sy + (gy - sy) * t + ny * out];
+          const k = (i + 1) / count;
+          const out = Math.sin(Math.PI * k) * (swing * (1 - k) + back * k) * 1.5 + art.range(-13, 13);
+          return [sx + (gx - sx) * k + nx * out, sy + (gy - sy) * k + ny * out];
         });
         const points = smooth([[sx, sy], ...mids, [gx, gy]], 16, false);
         let blocked = 0;
@@ -593,33 +612,48 @@ export class TopDownMap {
           if (!this.isLand(x, y, 30)) blocked += 9;
           if (this.rimAt(x, y) === 2) blocked += 3;
           if (Math.hypot(x - gx, y - gy) < 70) continue;
-          for (const [ox, oy, r] of this.footprints) if (Math.hypot(ox - x, oy - y) < r * 0.8 && Math.hypot(ox - gx, oy - gy) > 110) blocked += 1;
+          this.footprints.some(x, y, 160, (p) => { if (Math.hypot(p.x - x, p.y - y) < p.data * 0.8 && Math.hypot(p.x - gx, p.y - gy) > 110) blocked += 1; return false; });
         }
         const score = blocked * 60 + len;
         if (!best || score < best.score) best = { score, points, blocked };
       }
       if (!best?.points || best.blocked >= 4) continue;
-      const path = { points: best.points, width: art.range(30, 46), on };
-      this.paths.push(path);
+      const path = this.addPath({ points: best.points, width: art.range(30, 46), on });
       if (on) from.push(path);
     }
   }
-
-  onPath(x, y, margin, paths = this.paths) {
-    return paths.some(({ points, width }) => points.some(([px, py]) => Math.abs(px - x) < width / 2 + margin && Math.abs(py - y) < width / 2 + margin));
+  /** `accept` may limit the search to some of the paths. */
+  onPath(x, y, margin, accept = null) {
+    return this.pathIndex.some(x, y, margin + 40, ({ x: px, y: py, data }) => {
+      const reach = data.width / 2 + margin;
+      return Math.abs(px - x) < reach && Math.abs(py - y) < reach && (!accept || accept(data));
+    });
   }
 
+  bridgeAt(x, y, slack = 0) {
+    return this.bridges.find((b) =>
+      b.dir === 'v'
+        ? Math.abs(b.x - x) < BRIDGE_V.half + slack && Math.abs(b.y - y) < BRIDGE_V.reach
+        : Math.abs(b.x - x) < RIVER_HALF + 40 && Math.abs(b.y - y) < BRIDGE_HALF_HEIGHT + slack);
+  }
+
+  /** The rock face that has a way up here, if any. */
+  climbAt(x, y) {
+    return this.landforms.find((l) => {
+      if (l.sealed || Math.abs(x - l.gx) >= GATE_HALF + 12) return false;
+      const rim = l.type === 'valley' ? l.y - l.top : l.gy;
+      return y > rim - 14 && y < rim + l.drop + 10;
+    });
+  }
   /** What is underfoot: 'wood' or 'stone' on bridges and steps, 'path' on worn earth, else the local ground. */
   surfaceAt(x, y) {
-    const bridge = this.bridges.find((b) => Math.abs(b.x - x) < RIVER_HALF + 40 && Math.abs(b.y - y) < BRIDGE_HALF_HEIGHT + 6);
+    const bridge = this.bridgeAt(x, y, 6);
     if (bridge) return bridge.material === 'stone' ? 'stone' : 'wood';
-    for (const l of this.landforms) {
-      const rim = l.type === 'valley' ? l.y - l.top : l.y + l.bottom;
-      if (Math.abs(x - l.x) < GATE_HALF + 12 && y > rim - 14 && y < rim + l.drop + 10) return 'stone';
-    }
+    const face = this.climbAt(x, y);
+    if (face) return face.climb ? 'climb' : 'stone';
     const l = this.landformAt(x, y);
     // Hills and valleys are painted over any path that runs beneath them
-    if (this.onPath(x, y, 0, l ? this.paths.filter((p) => p.on === l) : this.paths)) return 'path';
+    if (this.onPath(x, y, 0, l && ((p) => p.on === l))) return 'path';
     return this.groundThemeAt(x, y).ground;
   }
 
@@ -630,15 +664,31 @@ export class TopDownMap {
 
   /** Low-resolution picture of the land, so asking whether a spot is dry costs one lookup. */
   buildLandMask() {
-    const width = WORLD_WIDTH / MASK;
-    const height = WORLD_HEIGHT / MASK;
+    const { mask } = this;
+    const width = Math.ceil(this.width / mask);
+    const height = Math.ceil(this.height / mask);
     const ctx = createCanvas(width, height).getContext('2d');
-    for (const points of this.islands) fill(ctx, '#000000', points.map(([x, y]) => [x / MASK, y / MASK]));
+    ctx.scale(1 / mask, 1 / mask);
+    this.traceIslands(ctx);
+    ctx.fill();
     const { data } = ctx.getImageData(0, 0, width, height);
+    const dry = new Uint8Array(width * height);
+    let count = 0;
+    for (let i = 0; i < dry.length; i++) if (data[i * 4 + 3] > 127) { dry[i] = 1; count++; }
+    this.landArea = (count * mask * mask) / (AREA_UNIT * 0.75); // as if a quarter of the map were sea
     return (x, y) => {
-      const [col, row] = [Math.floor(x / MASK), Math.floor(y / MASK)];
-      return col >= 0 && row >= 0 && col < width && row < height && data[(row * width + col) * 4 + 3] > 127;
+      const [col, row] = [Math.floor(x / mask), Math.floor(y / mask)];
+      return col >= 0 && row >= 0 && col < width && row < height && dry[row * width + col] === 1;
     };
+  }
+
+  /** Every coastline as one outline; lagoons run the other way round and so stay open. */
+  traceIslands(ctx) {
+    ctx.beginPath();
+    for (const points of this.coasts) {
+      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+    }
   }
 
   isLand(x, y, margin = 0) {
@@ -647,20 +697,16 @@ export class TopDownMap {
     return landAt(x - margin, y) && landAt(x + margin, y) && landAt(x, y - margin) && landAt(x, y + margin);
   }
 
-  /** Western end of the trail, a safe step in from wherever the coast happens to be. */
+  /** The start of the main trail. */
   getStart() {
-    let x = 190;
-    while (!this.isLand(x, this.trailY(x), 60)) x += 10;
-    return [x, this.trailY(x)];
+    return this.trails[0].find(([x, y]) => this.isLand(x, y, 60));
   }
-
   addCoastColliders() {
-    const x0 = PLAY_BOUNDS.left - 5 * CELL;
-    const y0 = PLAY_BOUNDS.top - 5 * CELL;
-    const cols = Math.ceil((PLAY_BOUNDS.right - x0) / CELL) + 6;
-    const rows = Math.ceil((PLAY_BOUNDS.bottom - y0) / CELL) + 6;
-    const onBridge = (x, y) =>
-      this.bridges.some((b) => Math.abs(b.x - x) < RIVER_HALF + 40 && Math.abs(b.y - y) < BRIDGE_HALF_HEIGHT - 4);
+    const [x0, y0] = [-CELL, -CELL];
+    const cols = Math.ceil(this.width / CELL) + 2;
+    const rows = Math.ceil(this.height / CELL) + 2;
+    // Far out at sea nobody needs stopping
+    const nearLand = (x, y) => [-6, -3, 0, 3, 6].some((dx) => [-6, -3, 0, 3, 6].some((dy) => this.landAt(x + dx * CELL, y + dy * CELL)));
     // Runs of sea cells become one body each, and equal runs merge downwards
     let open = new Map();
     const close = (run) =>
@@ -671,7 +717,7 @@ export class TopDownMap {
       for (let c = 0; c <= cols && r < rows; c++) {
         const x = x0 + (c + 0.5) * CELL;
         const y = y0 + (r + 0.5) * CELL;
-        const sea = c < cols && !this.isLand(x, y) && !onBridge(x, y);
+        const sea = c < cols && !this.isLand(x, y) && !this.bridgeAt(x, y, -4) && nearLand(x, y) && !this.elevationAt(x, y);
         if (sea && from < 0) from = c;
         if (!sea && from >= 0) {
           const id = `${from}_${c}`;
@@ -693,14 +739,13 @@ export class TopDownMap {
     return zone;
   }
 
-  /** Variant is random but repeatable, except where a world has its own version. */
-  pickVariant(key) {
-    if (key === 'obj_shop_stall') return this.themeIndex;
-    if (key === 'obj_cabin') return this.world.id === 'mountain_valley' ? 1 : 0;
-    if (key === 'obj_stone_pillar' && this.world.id === 'mountain_valley') return 1;
+  /** Variant is random but repeatable, except where a land has its own version. */
+  pickVariant(key, land) {
+    if (key === 'obj_shop_stall') return Object.keys(THEMES).indexOf(land) % variantCount(key);
+    if (key === 'obj_cabin') return land === 'mountain_valley' ? 1 : land === 'autumn_forest' ? 0 : 2;
+    if (key === 'obj_stone_pillar' && land === 'mountain_valley') return 1;
     return this.rng.between(0, variantCount(key) - 1);
   }
-
   addShadow(x, y, width, height, opacity = 0.2) {
     const shape = getShadow(this.scene.textures, this.rng.between(0, 5));
     const shadow = this.scene.add
@@ -713,8 +758,8 @@ export class TopDownMap {
 
   addProp(name, x, y, scale = 1) {
     const { scene, rng } = this;
-    const key = /^obj_rock_(large|small)$/.test(name) ? LOCAL_ROCK[this.theme.ground] || name : name;
-    const { texture, frame, art, originX, originY } = getProp(scene.textures, key, this.pickVariant(key));
+    const key = /^obj_rock_(large|small)$/.test(name) ? LOCAL_ROCK[this.regionAt(x, y).ground] || name : name;
+    const { texture, frame, art, originX, originY } = getProp(scene.textures, key, this.pickVariant(key, this.landIdAt(x, y)));
     const width = getArtBounds(art).width * scale;
     const flat = FLAT_PROPS.has(key);
     if (!flat) this.addShadow(x + 5, y - 2, width * 1.05, Math.min(44, width * 0.3));
@@ -742,13 +787,16 @@ export class TopDownMap {
   /** `name` may pin a variant, as in 'obj_tree_round:5'. */
   addTree(name, x, y, scale) {
     const [key, variant] = name.split(':');
-    const { texture, frame, art, originX, originY } = getProp(this.scene.textures, key, variant ? Number(variant) : this.rng.between(0, variantCount(key) - 1));
+    const v = variant ? Number(variant) : this.rng.between(0, variantCount(key) - 1);
+    const { texture, frame, art, originX, originY } = getProp(this.scene.textures, key, v);
     const width = getArtBounds(art).width * scale;
     this.addShadow(x + 8, y - 3, width * 0.95, 46);
     const flip = this.rng.frac() < 0.5;
-    this.culler.add(this.scene.add.image(x, y, texture, frame).setOrigin(originX, originY).setScale(scale).setFlipX(flip).setDepth(DEPTH.ENTITY + y));
+    const image = this.scene.add.image(x, y, texture, frame).setOrigin(originX, originY).setScale(scale).setFlipX(flip).setDepth(DEPTH.ENTITY + y);
+    this.culler.add(image);
     this.addSolid(x, y - 10, 44, 22);
-    this.planted.push([x, y, true]);
+    this.planted.add(x, y, true);
+    if (!this.landformAt(x, y)?.look?.barren) this.seasonal.push({ image, key, variant: v });
   }
 
   /** Stacks thin bodies so the collider follows the shoreline. */
@@ -771,86 +819,107 @@ export class TopDownMap {
       l.points.forEach((a, i) => {
         const b = l.points[(i + 1) % l.points.length];
         const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        const atGate = Math.abs(x - l.x) < GATE_HALF && !(l.knoll && y < l.y);
+        const atGate = !l.sealed && (walls.has(a) && l.type === 'hill' ? Math.abs(x - l.gx) < GATE_HALF : y > l.y && l.type !== 'hill' ? Math.abs(x - l.gx) < GATE_HALF : Math.abs(x - l.x) < GATE_HALF && !l.knoll && l.tier === undefined);
         if (atGate) return;
-        if (walls.has(a)) this.addSolid(x, Math.min(a[1], b[1]) + l.drop / 2, Math.abs(a[0] - b[0]) + 4, l.drop);
-        else this.addSolid(x, y, 18, 18);
+        const covered = (py) => this.elevationAt(x, py) > l.elevation; // a higher ledge lies over this part, and Sprouty may walk there
+        if (walls.has(a)) {
+          const [top, drop] = [Math.min(a[1], b[1]), this.dropAt(l, a)];
+          if (!l.up) this.addSolid(x, top + drop / 2, Math.abs(a[0] - b[0]) + 4, drop);
+          else {
+            const part = drop / Math.ceil(drop / 30);
+            let from = null;
+            for (let k = 0; k <= drop + 1; k += part) {
+              const open = k + part / 2 > drop || covered(top + k + part / 2);
+              if (!open) from ??= k;
+              else if (from !== null) {
+                this.addSolid(x, top + (from + k) / 2, Math.abs(a[0] - b[0]) + 4, k - from);
+                from = null;
+              }
+            }
+          }
+        } else if (!covered(y)) this.addSolid(x, y, Math.max(18, Math.abs(a[0] - b[0]) + 4), Math.max(18, Math.abs(a[1] - b[1]) + 4));
       });
     }
   }
 
-  addRiverRipples() {
-    this.bridges.forEach((b, n) => {
-      const { course } = this.rivers[n];
-      for (let i = 0; i < 24; i++) {
-        const y = 230 + (i / 24) * (WORLD_HEIGHT - 370);
-        if (y > b.y - BRIDGE_HALF_HEIGHT - 190 && y < b.y + BRIDGE_HALF_HEIGHT + 50) continue;
-        const drift = this.rng.between(-40, 40);
-        const w = this.rng.between(10, 26);
-        const ripple = this.scene.add.graphics({ x: course(y) + drift, y }).setDepth(DEPTH.WATER);
-        ripple.lineStyle(3, 0xffffff, 0.8).beginPath();
-        ripple.moveTo(-w, 2).lineTo(-w * 0.5, -1).lineTo(0, -2.5).lineTo(w * 0.4, -1).lineTo(w, 3).strokePath();
-        const tween = this.scene.tweens.add({
-          targets: ripple,
-          y: y + 110,
-          x: course(y + 110) + drift,
-          alpha: { from: 0.6, to: 0 },
-          duration: this.rng.between(3600, 5200),
-          delay: this.rng.between(0, 3000),
-          repeat: -1
-        });
-        const across = [ripple.x, course(y + 110) + drift];
-        this.culler.add(ripple, { tween, box: [Math.min(...across) - w, y - 5, Math.max(...across) + w, y + 115] });
+  /** Calls back every `gap` units along each river, with the way it flows there. */
+  alongRivers(gap, visit) {
+    for (const { points, bridge } of this.terrain.rivers) {
+      let since = gap / 2;
+      for (let i = 1; i < points.length; i++) {
+        const [ax, ay] = points[i - 1];
+        const [bx, by] = points[i];
+        const len = Math.hypot(bx - ax, by - ay) || 1;
+        const flow = [(bx - ax) / len, (by - ay) / len];
+        for (let d = 0; d < len; d += 10) {
+          if ((since += 10) < gap) continue;
+          since = 0;
+          const [x, y] = [ax + flow[0] * d, ay + flow[1] * d + Math.abs(flow[0]) * 48]; // a northern bank hides the water below it
+          if (x < -200 || y < 60 || x > this.width + 200 || y > this.height) continue;
+          visit(x, y, flow, bridge ? Math.hypot(x - bridge[0], y - bridge[1]) : Infinity);
+        }
       }
+    }
+  }
+
+  addRiverRipples() {
+    this.alongRivers(95, (x, y, [fx, fy], fromBridge) => {
+      if (fromBridge < 250 || this.landAt(x, y) || this.landAt(x + fx * 110, y + fy * 110)) return;
+      const drift = this.rng.between(-38, 38);
+      const [sx, sy] = [x + fy * drift, y + Math.abs(fx) * drift * 0.5];
+      const w = this.rng.between(10, 26);
+      const ripple = this.scene.add.graphics({ x: sx, y: sy }).setDepth(DEPTH.WATER);
+      ripple.lineStyle(3, 0xffffff, 0.8).beginPath();
+      ripple.moveTo(-w, 2).lineTo(-w * 0.5, -1).lineTo(0, -2.5).lineTo(w * 0.4, -1).lineTo(w, 3).strokePath();
+      const [ex, ey] = [sx + fx * 110, sy + fy * 110];
+      const tween = this.scene.tweens.add({
+        targets: ripple, x: ex, y: ey, alpha: { from: 0.6, to: 0 }, duration: this.rng.between(3600, 5200), delay: this.rng.between(0, 3000), repeat: -1
+      });
+      this.culler.add(ripple, { tween, box: [Math.min(sx, ex) - w, Math.min(sy, ey) - 5, Math.max(sx, ex) + w, Math.max(sy, ey) + 5] });
     });
   }
-
-  isNearRiver(x, margin, y) {
-    return this.bridges.some((b, i) => Math.abs((y === undefined ? b.x : this.rivers[i].course(y)) - x) < RIVER_HALF + margin);
-  }
-
-  // Open ground away from paths, rivers and everything interactive
+  // Open ground away from paths, bridges and everything interactive
   isFree(x, y, { coast, path, clearance, lift = 0, gap, looseness = 1 }) {
-    if (y < PLAY_BOUNDS.top + 40 || this.isNearRiver(x, coast + 30, y) || !this.isLand(x, y, coast) || this.rimAt(x, y)) return false;
+    if (!this.isLand(x, y, coast) || this.rimAt(x, y) || this.bridges.some((b) => Math.abs(b.x - x) < 150 && Math.abs(b.y - y) < 190)) return false;
     if (this.onPath(x, y - lift, path) || (lift && this.onPath(x, y, 34))) return false;
-    if (this.taken.some(([tx, ty, r]) => Math.hypot(tx - x, ty - (y - lift)) < r * looseness + clearance)) return false;
-    return this.planted.every(([px, py, solid]) => Math.hypot(px - x, (py - y) * 1.25) > (solid ? gap : gap * 0.55));
+    if (this.taken.some(x, y - lift, 280 + clearance, (p) => Math.hypot(p.x - x, p.y - (y - lift)) < p.data * looseness + clearance)) return false;
+    return !this.planted.some(x, y, gap, (p) => Math.hypot(p.x - x, (p.y - y) * 1.25) <= (p.data ? gap : gap * 0.55));
   }
-
   randomSpot(rules) {
-    const x = this.rng.between(PLAY_BOUNDS.left, PLAY_BOUNDS.right);
-    const y = this.rng.between(PLAY_BOUNDS.top + 40, PLAY_BOUNDS.bottom);
+    const x = this.rng.between(this.play.left, this.play.right);
+    const y = this.rng.between(this.play.top + 40, this.play.bottom);
     return this.isFree(x, y, rules) ? [x, y] : null;
   }
 
-  // Leaves a way all round, and never hides the trail or anything interactive
+  // Leaves a way all round, and never hides a trail or anything interactive
   canFitMesa(x, y, rx, ry, rise) {
     const hiddenTop = y - ry - rise - 140; // rooftops and plot labels included
     const front = y + ry + 100;
-    if (this.isNearRiver(x, rx + 60, y)) return false;
+    if (this.bridges.some((b) => Math.abs(b.x - x) < rx + 230 && b.y > hiddenTop - 60 && b.y < front + 120)) return false;
     for (const dx of [-rx - 60, 0, rx + 60]) {
       if (!this.isLand(x + dx, y - ry - 60) || !this.isLand(x + dx, y + ry + 60)) return false;
-      const trail = this.trailY(x + dx);
-      if (trail > hiddenTop + 60 && trail < front + 10) return false;
     }
-    if (this.paths.some(({ points }) => points.some(([px, py]) => Math.abs(px - x) < rx + 45 && py > y - ry - 50 && py < front - 30))) return false;
-    if (this.taken.some(([tx, ty]) => Math.abs(tx - x) < rx + 120 && ty > hiddenTop && ty < front)) return false;
+    const reach = Math.max(rx + 120, y - hiddenTop, front - y);
+    if (this.trailIndex.some(x, y, reach, (p) => Math.abs(p.x - x) < rx + 70 && p.y > hiddenTop + 60 && p.y < front + 10)) return false;
+    if (this.pathIndex.some(x, y, reach, (p) => Math.abs(p.x - x) < rx + 45 && p.y > y - ry - 50 && p.y < front - 30)) return false;
+    if (this.taken.some(x, y, reach, (p) => Math.abs(p.x - x) < rx + 120 && p.y > hiddenTop && p.y < front)) return false;
     if (this.landforms.some((l) => Math.abs(l.x - x) < rx + l.w + 70 && l.y + l.bottom + l.drop + 70 > hiddenTop && l.y - l.top - 60 < front)) return false;
     return this.mesas.every((m) => Math.abs(m.x - x) > rx + m.rx + 90 || Math.abs(m.y - y) > ry + m.ry + 260);
   }
-
   /** Tall outcrops, each dressed differently. Too steep to climb, so they are solid. */
   addMesas() {
     const { textures } = this.scene;
     const { art } = this;
-    const dressings = this.rng.shuffle(['cottage', 'grove', 'ruin', 'hamlet', 'garden', 'cottage', 'grove', 'ruin', 'garden', 'grove', 'hamlet']);
+    const kinds = ['cottage', 'grove', 'ruin', 'hamlet', 'garden', 'cottage', 'grove', 'ruin', 'garden', 'grove', 'hamlet'];
+    const count = Math.min(LITE ? 18 : 32, Math.round(this.landArea * 4.5));
+    const dressings = this.rng.shuffle(Array.from({ length: count }, (_, i) => kinds[i % kinds.length]));
     for (let i = 0; i < 12000 && this.mesas.length < dressings.length; i++) {
       const dressing = dressings[this.mesas.length];
       const rx = this.rng.between(dressing === 'hamlet' && i < 900 ? 130 : 84, 165);
       const ry = this.rng.between(46, 78);
       const rise = this.rng.between(70, 190);
-      const x = this.rng.between(PLAY_BOUNDS.left, PLAY_BOUNDS.right);
-      const y = this.rng.between(PLAY_BOUNDS.top + 100, PLAY_BOUNDS.bottom);
+      const x = this.rng.between(this.play.left, this.play.right);
+      const y = this.rng.between(this.play.top + 100, this.play.bottom);
       if (!this.canFitMesa(x, y, rx, ry, rise)) continue;
       const theme = this.regionAt(x, y);
       const key = `${MESA_KEY}_${this.mesas.length}`;
@@ -910,13 +979,32 @@ export class TopDownMap {
       this.addSolid(x, y, rx * 1.3, ry * 1.9);
       this.culler.add(image);
       this.mesas.push({ image, x, y, rx, ry, rise });
-      this.taken.push([x, y - rise / 2, 190]);
+      this.taken.add(x, y - rise / 2, 190);
     }
   }
 
-  /** Thins out a mesa while Sprouty is hidden behind it. */
+  /** Peaks too steep to climb. */
+  addCrags() {
+    this.crags = (this.world.crags ?? []).map(({ x, y, w, h, snow }, i) => {
+      const key = `${MESA_KEY}_crag_${i}`;
+      const { textures } = this.scene;
+      if (textures.exists(key)) textures.remove(key);
+      const canvas = createCanvas(w * 1.2 + 40, h + 80);
+      paintCrag(canvas.getContext('2d'), canvas.width / 2, canvas.height - 34, w, h, this.themeAt(x, y), this.art, snow);
+      textures.addCanvas(key, canvas);
+      this.addShadow(x + 22, y + 2, w * 1.2, 90, 0.24);
+      const image = this.scene.add.image(x, y + 34, key).setOrigin(0.5, 1).setDepth(DEPTH.ENTITY + y);
+      this.culler.add(image);
+      this.addSolid(x, y - 6, w * 0.94, 34);
+      this.addSolid(x, y - 34, w * 0.6, 36);
+      return { image, x, y, rx: w * 0.42, ry: 0, rise: h * 0.8 };
+    });
+  }
+
+  /** Thins out a mesa or peak while Sprouty is hidden behind it. */
   update(player) {
-    for (const m of this.mesas) {
+    this.fitHaze();
+    for (const m of [...this.mesas, ...this.crags]) {
       const behind =
         Math.abs(player.x - m.x) < m.rx + 20 && player.y < m.y && player.y > m.y - m.ry - m.rise - 30;
       const target = behind ? 0.45 : 1;
@@ -929,7 +1017,7 @@ export class TopDownMap {
     const { rng } = this;
     const rules = { coast: 50, path: 58, clearance: 0, lift: 60, gap: 88 };
     const plant = (x, y) => this.addTree(rng.pick(this.themeAt(x, y).trees), x, y, rng.realInRange(0.5, 1));
-    for (let i = 0, groves = 0; i < 900 * AREA && groves < 14 * AREA; i++) {
+    for (let i = 0, groves = 0; i < 1100 * this.area && groves < 14 * this.landArea; i++) {
       const spot = this.randomSpot({ ...rules, gap: 260 });
       if (!spot) continue;
       groves++;
@@ -944,7 +1032,7 @@ export class TopDownMap {
         n++;
       }
     }
-    for (let i = 0, n = 0; i < 700 * AREA && n < 16 * AREA; i++) {
+    for (let i = 0, n = 0; i < 900 * this.area && n < 16 * this.landArea; i++) {
       const spot = this.randomSpot({ ...rules, gap: 170 });
       if (!spot) continue;
       plant(...spot);
@@ -955,7 +1043,7 @@ export class TopDownMap {
   /** Ferns, stones, logs and other small finds, in uneven patches. Landmarks named in clues are never repeated. */
   addClutter() {
     const { rng, world } = this;
-    const landmarks = new Set(world.props.map((p) => p.key).filter((k) => !SWAYING_PROPS.has(k)));
+    const landmarks = new Set((world.layout.embeds ? [] : world.props).map((p) => p.key).filter((k) => !SWAYING_PROPS.has(k)));
     const bags = new Map();
     const bagFor = ({ decor }) => {
       if (!bags.has(decor)) bags.set(decor, Object.entries(decor).filter(([k]) => !landmarks.has(k)).flatMap(([k, weight]) => Array(weight).fill(k)));
@@ -965,12 +1053,13 @@ export class TopDownMap {
       const solid = !WALKABLE_PROPS.has(key);
       if (!this.isFree(x, y, { coast: 26, path: solid ? 42 : 16, clearance: 0, gap: solid ? 105 : 62, looseness: solid ? 0.62 : 0.5 })) return false;
       this.addProp(key, x, y, rng.realInRange(solid ? 0.5 : 0.45, solid ? 0.95 : 0.85));
-      this.planted.push([x, y, solid]);
+      this.planted.add(x, y, solid);
       return true;
     };
-    for (let i = 0, n = 0; i < 4500 * AREA && n < 200 * AREA; i++) {
-      const x = rng.between(PLAY_BOUNDS.left, PLAY_BOUNDS.right);
-      const y = rng.between(PLAY_BOUNDS.top, PLAY_BOUNDS.bottom);
+    for (let i = 0, n = 0; i < 5000 * this.area && n < 200 * this.landArea; i++) {
+      const x = rng.between(this.play.left, this.play.right);
+      const y = rng.between(this.play.top, this.play.bottom);
+      if (!this.landAt(x, y)) continue;
       const bag = bagFor(this.themeAt(x, y));
       const key = rng.pick(bag);
       if (!place(key, x, y)) continue;
@@ -988,10 +1077,10 @@ export class TopDownMap {
   addSeaLife() {
     const { scene, world, rng } = this;
     const { x: mx, y: my } = SEA_MARGIN;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40 * Math.max(1, Math.sqrt(this.area / 2)); i++) {
       const side = i % 4;
-      const x = side === 0 ? -rng.between(110, mx - 60) : side === 1 ? WORLD_WIDTH + rng.between(110, mx - 60) : rng.between(0, WORLD_WIDTH);
-      const y = side === 2 ? -rng.between(110, my - 60) : side === 3 ? WORLD_HEIGHT + rng.between(220, my - 40) : rng.between(0, WORLD_HEIGHT);
+      const x = side === 0 ? -rng.between(110, mx - 60) : side === 1 ? this.width + rng.between(110, mx - 60) : rng.between(0, this.width);
+      const y = side === 2 ? -rng.between(110, my - 60) : side === 3 ? this.height + rng.between(220, my - 40) : rng.between(0, this.height);
       const rock = scene.add
         .image(x, y, `${world.id}_sea_rock_${rng.between(0, 5)}`)
         .setOrigin(0.5, 0.75)
@@ -1003,13 +1092,13 @@ export class TopDownMap {
     }
 
     // Boats pass along the north and south shores
-    const lanes = [[-110, 1], [-280, -1], [WORLD_HEIGHT + 310, -1], [WORLD_HEIGHT + 400, 1]];
+    const lanes = [[-110, 1], [-280, -1], [this.height + 310, -1], [this.height + 400, 1]];
     lanes.forEach(([y, dir], i) => {
-      const from = dir > 0 ? -mx - 400 : WORLD_WIDTH + mx + 400;
-      const to = dir > 0 ? WORLD_WIDTH + mx + 400 : -mx - 400;
+      const from = dir > 0 ? -mx - 400 : this.width + mx + 400;
+      const to = dir > 0 ? this.width + mx + 400 : -mx - 400;
       const boat = scene.add.image(from, y, `${world.id}_boat_${i % 2}`).setOrigin(0.5, 0.75).setFlipX(dir < 0).setDepth(DEPTH.FLAT);
       this.culler.addMoving(boat);
-      const sail = scene.tweens.add({ targets: boat, x: to, duration: 135000 + i * 9000, repeat: -1 });
+      const sail = scene.tweens.add({ targets: boat, x: to, duration: (135000 + i * 9000) * (this.width / 5400), repeat: -1 });
       sail.seek(rng.between(8000, 80000));
       scene.tweens.add({ targets: boat, y: y + rng.between(-16, 16), angle: { from: -1.2, to: 1.2 }, duration: rng.between(2100, 3100), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     });
@@ -1043,21 +1132,20 @@ export class TopDownMap {
     const { x: mx, y: my } = SEA_MARGIN;
     const depth = DEPTH.FLAT + 1; // over boats and sea rocks, under everything standing on the island
     // Pooled against the cliffs, leaving their tops clear
-    this.headlands.forEach(([x, y], i) => {
-      const angle = (i / this.headlands.length) * Math.PI * 2;
-      const drop = Math.max(0, Math.sin(angle)) * CLIFF;
+    this.shores.forEach(({ x, y, nx, ny }) => {
+      const drop = Math.max(0, ny) * CLIFF;
       const width = rng.between(420, 640);
-      this.addFogBank(x + Math.cos(angle) * 230, y + Math.sin(angle) * 120 + drop, width, width * 0.36, rng.realInRange(0.55, 0.8), depth);
+      this.addFogBank(x + nx * 230, y + ny * 120 + drop, width, width * 0.36, rng.realInRange(0.55, 0.8), depth);
     });
     // Thick along the rim of the map, so the sea seems to go on beyond it
     const rim = (x, y) => this.addFogBank(x, y, rng.between(1000, 1400), rng.between(420, 560), rng.realInRange(0.6, 0.8), depth);
-    for (let x = -mx; x <= WORLD_WIDTH + mx; x += 430) {
+    for (let x = -mx; x <= this.width + mx; x += 430) {
       rim(x, -my + rng.between(-20, 70));
-      rim(x, WORLD_HEIGHT + my - rng.between(-20, 50));
+      rim(x, this.height + my - rng.between(-20, 50));
     }
-    for (let y = -my + 260; y < WORLD_HEIGHT + my - 200; y += 270) {
+    for (let y = -my + 260; y < this.height + my - 200; y += 270) {
       rim(-mx + rng.between(-80, 40), y);
-      rim(WORLD_WIDTH + mx - rng.between(-80, 40), y);
+      rim(this.width + mx - rng.between(-80, 40), y);
     }
   }
 
@@ -1069,11 +1157,8 @@ export class TopDownMap {
     for (const l of this.landforms) {
       if (l.type === 'valley') this.addFogBank(l.x, l.y + l.drop * 0.4, l.w * 1.7, l.top * 1.3, 0.38, DEPTH.WATER + 0.5);
     }
-    this.bridges.forEach((b, i) => {
-      for (let y = 260; y < WORLD_HEIGHT; y += 210) {
-        if (Math.abs(y - b.y) < 200) continue;
-        this.addFogBank(this.rivers[i].course(y), y, rng.between(230, 320), 130, 0.7, DEPTH.WATER + 0.5);
-      }
+    this.alongRivers(210, (x, y, flow, fromBridge) => {
+      if (fromBridge > 200) this.addFogBank(x, y, rng.between(230, 320), 130, 0.7, DEPTH.WATER + 0.5);
     });
   }
 
@@ -1089,20 +1174,29 @@ export class TopDownMap {
         .setScrollFactor(parallax)
         .setDepth(depth);
       this.culler.addMoving(cloud);
-      scene.tweens.add({ targets: cloud, x: { from: west, to: WORLD_WIDTH + 2700 }, duration, repeat: -1 }).seek(rng.between(0, duration));
+      scene.tweens.add({ targets: cloud, x: { from: west, to: this.width + 2700 }, duration: duration * (this.width / 5400), repeat: -1 }).seek(rng.between(0, duration * (this.width / 5400)));
     };
     const every = LITE ? 2 : 1; // big see-through layers are what phones draw slowest
-    for (let i = 0; i < 9; i += every) {
-      drift('shade', 100 + i * 350, rng.between(900, 1500), 0.14, rng.between(210000, 280000), 1, DEPTH.EFFECTS - 3);
+    const rows = Math.ceil(this.height / 350) * Math.max(1, Math.round(this.width / 6500));
+    for (let i = 0; i < rows; i += every) {
+      drift('shade', 100 + (i * 350) % (this.height + 200), rng.between(900, 1500), 0.14, rng.between(210000, 280000), 1, DEPTH.EFFECTS - 3);
     }
-    for (let i = 0; i < 11; i += every) {
-      drift('fog', -500 + i * 450, rng.between(1100, 1800), rng.realInRange(0.13, 0.2), rng.between(135000, 195000), CLOUD_PARALLAX, DEPTH.EFFECTS - 2);
+    for (let i = 0; i < rows * 1.2; i += every) {
+      drift('fog', -500 + (i * 450) % (this.height + 1900), rng.between(1100, 1800), rng.realInRange(0.13, 0.2), rng.between(135000, 195000), CLOUD_PARALLAX, DEPTH.EFFECTS - 2);
     }
+  }
+
+  /** Keeps the haze at the edges of the view when the camera zooms. */
+  fitHaze() {
+    const camera = this.scene.cameras.main;
+    if (this.hazeZoom === camera.zoom) return;
+    this.hazeZoom = camera.zoom;
+    this.haze.setDisplaySize(camera.width / camera.zoom + 4, camera.height / camera.zoom + 4);
   }
 
   addHaze() {
     const camera = this.scene.cameras.main;
-    this.scene.add
+    this.haze = this.scene.add
       .image(camera.width / 2, camera.height / 2, `${this.world.id}_mist`)
       .setScrollFactor(0)
       .setDisplaySize(camera.width / camera.zoom + 4, camera.height / camera.zoom + 4)
@@ -1114,40 +1208,47 @@ export class TopDownMap {
 
   drawGround() {
     const { x: mx, y: my } = SEA_MARGIN;
-    const [width, height] = [Math.round((WORLD_WIDTH + mx * 2) * GROUND_SCALE), Math.round((WORLD_HEIGHT + my * 2) * GROUND_SCALE)];
+    const scale = this.groundScale;
+    const [width, height] = [Math.round((this.width + mx * 2) * scale), Math.round((this.height + my * 2) * scale)];
     const saved = takeGround(this.world.id, width, height);
     const picture = saved || this.paintIsland(createCanvas(width, height));
     if (!saved) keepGround(this.world.id, picture);
     if (LITE) this.art = createRng(`${this.world.id}_scenery`); // so what follows looks the same with a saved ground
 
+    // The last world's pictures are of no more use
+    for (const key of this.scene.textures.getTextureKeys()) if (key.startsWith(GROUND_KEY) || key.startsWith(MESA_KEY)) this.scene.textures.remove(key);
     this.addGroundTiles(picture);
-    this.thumbnail = createCanvas(1080, 600);
+    const k = Math.min(1080 / this.width, 720 / this.height);
+    this.thumbnail = createCanvas(this.width * k, this.height * k);
     this.thumbnail
       .getContext('2d')
-      .drawImage(picture, mx * GROUND_SCALE, my * GROUND_SCALE, WORLD_WIDTH * GROUND_SCALE, WORLD_HEIGHT * GROUND_SCALE, 0, 0, 1080, 600);
+      .drawImage(picture, mx * scale, my * scale, this.width * scale, this.height * scale, 0, 0, this.thumbnail.width, this.thumbnail.height);
     saved?.close();
   }
 
   paintIsland(canvas) {
     const { theme, art } = this;
+    const themeAt = (x, y) => this.regionAt(x, y);
+    setCoarse(this.vast);
     const { x: mx, y: my } = SEA_MARGIN;
+    const scale = this.groundScale;
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(GROUND_SCALE, 0, 0, GROUND_SCALE, mx * GROUND_SCALE, my * GROUND_SCALE);
+    ctx.setTransform(scale, 0, 0, scale, mx * scale, my * scale);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    paintSea(ctx, -mx, -my, WORLD_WIDTH + mx * 2, WORLD_HEIGHT + my * 2, theme, art);
+    paintSea(ctx, -mx, -my, this.width + mx * 2, this.height + my * 2, theme, art);
 
     // Low beaches peeking out from under the southern cliffs
     const beaches = [];
-    this.headlands.forEach(([x, y], i) => {
-      const s = Math.sin((i / this.headlands.length) * Math.PI * 2);
-      if (s < 0.15 || this.isNearRiver(x, 190, y) || art.next() < 0.5) return;
+    this.shores.forEach(({ x, y, ny }) => {
+      if (ny < 0.15 || art.next() < 0.5) return;
       beaches.push({ points: organic(art, x, y + CLIFF - 8, art.range(100, 210), art.range(48, 88), { wobble: 0.22, count: 11 }), height: 12, x, y: y + CLIFF });
     });
-    paintShore(ctx, [...this.islands.map((points) => ({ points, height: CLIFF })), ...beaches], theme, art, 170, LITE ? 0.5 : 1);
-    const sand = { ...theme, ground: 'sand', top: theme.beach, topLight: mix(theme.beach, theme.top, 0.4) };
+    paintShore(ctx, [...this.coasts.map((points) => ({ points, height: CLIFF })), ...beaches], theme, art, 170, LITE || this.area > 8 ? 0.5 : 1);
     for (const b of beaches) {
+      const theme = this.regionAt(b.x, b.y - CLIFF);
+      const sand = { ...theme, ground: 'sand', top: theme.beach, topLight: mix(theme.beach, theme.top, 0.4) };
       paintCliffs(ctx, b.points, b.height, theme, art);
       paintTop(ctx, b.points, sand, art, 5);
       inside(ctx, b.points, () => {
@@ -1157,8 +1258,14 @@ export class TopDownMap {
       if (art.next() < 0.5) for (const [dx, dy] of [[-40, 30], [34, 36], [0, 50]]) if (art.next() < 0.8) paintTree(ctx, b.x + dx + art.range(-14, 14), b.y + dy, art.range(88, 132), theme, art);
       if (art.next() < 0.6) stone(ctx, b.x + art.range(-90, 90), b.y + 42, art.range(12, 26), art.range(14, 30), theme.cliffLight, art);
     }
-    for (const points of this.islands) paintCliffs(ctx, points, CLIFF, theme, art);
-    for (const points of this.islands) paintTop(ctx, points, theme, art, 17);
+    for (const points of this.coasts) paintCliffs(ctx, points, CLIFF, themeAt, art);
+    this.traceIslands(ctx);
+    ctx.fillStyle = mix(theme.top, theme.topLight, 0.5);
+    ctx.strokeStyle = alpha(mix(theme.topLight, '#fff6e6', 0.5), 0.75);
+    ctx.lineWidth = 3;
+    ctx.fill();
+    ctx.stroke();
+    for (const points of this.coasts) paintFringe(ctx, points, themeAt, art, 17);
     this.paintGround(ctx);
     for (const b of this.bridges) this.paintBridge(ctx, b);
     for (const l of this.landforms) {
@@ -1166,7 +1273,9 @@ export class TopDownMap {
       else this.paintHill(ctx, l);
       this.paintPaths(ctx, this.paths.filter((p) => p.on === l));
     }
+    for (const f of this.world.falls ?? []) paintFall(ctx, this, f);
     for (const pond of this.ponds) this.paintPond(ctx, pond);
+    setCoarse(false);
     return canvas;
   }
 
@@ -1181,22 +1290,39 @@ export class TopDownMap {
         tile.getContext('2d').drawImage(canvas, -x, -y);
         textures.addCanvas(key, tile);
         add
-          .image(x / GROUND_SCALE - SEA_MARGIN.x, y / GROUND_SCALE - SEA_MARGIN.y, key)
+          .image(x / this.groundScale - SEA_MARGIN.x, y / this.groundScale - SEA_MARGIN.y, key)
           .setOrigin(0, 0)
-          .setScale(1 / GROUND_SCALE)
+          .setScale(1 / this.groundScale)
           .setDepth(DEPTH.GROUND);
       }
     }
   }
 
+  /** A tuft from a small set painted beforehand: on the largest map there are too many to draw blade by blade. */
+  stampTuft(ctx, theme, light, dark, x, y, height) {
+    const { art } = this;
+    const tufts = (this.tufts ??= new Map());
+    if (!tufts.has(theme)) {
+      tufts.set(theme, Array.from({ length: 10 }, () => {
+        const canvas = createCanvas(24, 20);
+        blades(canvas.getContext('2d'), 12, 19, 17, 3, [light, dark], art, 0.9);
+        return canvas;
+      }));
+    }
+    const k = height / 17;
+    ctx.drawImage(art.pick(tufts.get(theme)), x - 12 * k, y - 19 * k, 24 * k, 20 * k);
+  }
+
   /** Fine texture for one area, following the local ground: blades, ripples, drifts or litter. */
-  paintTurf(ctx, x, y, width, height, count, only = null) {
+  paintTurf(ctx, x, y, width, height, count, only = null, accept = null) {
     const { art } = this;
     const patch = (this.patches ??= createNoise2(art));
     const blade = (this.bladeTones ??= new Map());
     const batches = {};
+    if (this.vast) count *= 0.42;
     for (let i = 0; i < count; i++) {
       const [px, py] = [x + art.next() * width, y + art.next() * height];
+      if (accept ? !accept(px, py) : !only && !this.landAt(px, py)) continue;
       const theme = only || this.regionAt(px, py);
       const { ground } = theme;
       if (!blade.has(theme)) blade.set(theme, [mix(theme.topLight, WARM, 0.15), mix(theme.top, theme.scrub, 0.75)]);
@@ -1218,10 +1344,12 @@ export class TopDownMap {
         } else if (i % 4 === 1 && lush > 0.62) blades(ctx, px, py, art.range(5, 12), 4, ['#cfe8e4', theme.scrub], art, 0.9);
         else dab(ctx, px, py, art.range(0.8, 2.2), art.range(0.7, 1.7), i % 2 ? '#ffffff' : alpha('#7fa0d0', 0.4));
       } else if (art.next() < 0.22 + lush * 1.05) {
-        const height = art.range(5, 9) + lush * 9;
-        if (LITE) (batches[theme.top + light] ??= new BladeBatch(ctx, light, dark, art)).add(px, py, height, 3, 0.9);
+        const height = (art.range(5, 9) + lush * 9) * (this.vast ? 1.35 : 1);
+        if (this.vast) this.stampTuft(ctx, theme, light, dark, px, py, height);
+        else if (LITE) (batches[theme.top + light] ??= new BladeBatch(ctx, light, dark, art)).add(px, py, height, 3, 0.9);
         else blades(ctx, px, py, height, 3, [light, dark], art, 0.9);
-        if (ground === 'leaves' && i % 2) leaf(ctx, px + 6, py, art.range(6, 12), art.range(0, 6.28), 2.8, art.pick([...theme.flowers, '#a83c40', '#e08a3c']), false);
+        if (ground === 'leaves' && i % 2 && this.vast) dab(ctx, px + 6, py, art.range(2, 3.4), art.range(1.2, 2.2), art.pick([...theme.flowers, '#a83c40', '#e08a3c']));
+        else if (ground === 'leaves' && i % 2) leaf(ctx, px + 6, py, art.range(6, 12), art.range(0, 6.28), 2.8, art.pick([...theme.flowers, '#a83c40', '#e08a3c']), false);
         if (ground === 'moss' && i % 14 === 0) { dab(ctx, px, py - 7, 5, 5, alpha('#8dffe2', 0.2)); dab(ctx, px, py - 7, 1.7, 1.7, '#c9fff2'); }
       }
     }
@@ -1230,19 +1358,28 @@ export class TopDownMap {
 
   paintGround(target) {
     const { art } = this;
+    const scale = this.groundScale;
     // Painted on its own layer and trimmed to the coast once: clipping every stroke is far too slow
-    const layer = createCanvas(WORLD_WIDTH * GROUND_SCALE, WORLD_HEIGHT * GROUND_SCALE);
+    const layer = createCanvas(this.width * scale, this.height * scale);
     const ctx = layer.getContext('2d');
-    ctx.scale(GROUND_SCALE, GROUND_SCALE);
-    const anywhere = () => [art.range(0, WORLD_WIDTH), art.range(60, WORLD_HEIGHT)];
+    ctx.scale(scale, scale);
+    // Somewhere on land, or just off it
+    const anywhere = () => {
+      for (;;) {
+        const [x, y] = [art.range(0, this.width), art.range(0, this.height)];
+        if (this.landAt(x, y) || art.next() < 0.1) return [x, y];
+      }
+    };
 
-    const washes = LITE ? createCanvas(layer.width * SOFT_SCALE, layer.height * SOFT_SCALE) : layer;
+    const softly = LITE || this.vast;
+    const softScale = this.vast ? 0.3 : SOFT_SCALE;
+    const washes = softly ? createCanvas(layer.width * softScale, layer.height * softScale) : layer;
     const soft = washes.getContext('2d');
-    if (LITE) soft.scale(GROUND_SCALE * SOFT_SCALE, GROUND_SCALE * SOFT_SCALE);
+    if (softly) soft.scale(scale * softScale, scale * softScale);
     this.paintRegions(soft);
 
     // Meadow patches: soft washes under ragged-edged ones
-    for (let i = 0; i < 70 * AREA; i++) {
+    for (let i = 0; i < 62 * this.landArea; i++) {
       const [x, y] = anywhere();
       const theme = this.regionAt(x, y);
       const r = art.range(140, 380);
@@ -1253,7 +1390,7 @@ export class TopDownMap {
       soft.fillStyle = g;
       soft.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    for (let i = 0; i < 130 * AREA; i++) {
+    for (let i = 0; i < 115 * this.landArea; i++) {
       const [x, y] = anywhere();
       const theme = this.regionAt(x, y);
       const tints = [mix(theme.top, theme.scrub, 0.55), theme.topLight, mix(theme.top, theme.trail, 0.5), mix(theme.top, theme.rim, 0.35)];
@@ -1261,13 +1398,13 @@ export class TopDownMap {
       const color = art.pick(tints);
       for (const k of [1, 0.72]) fill(soft, alpha(color, 0.13), organic(art, x, y, r * 1.5 * k, r * 0.72 * k, { wobble: 0.34, count: 13 }));
     }
-    if (LITE) ctx.drawImage(washes, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.paintTurf(ctx, 0, 60, WORLD_WIDTH, WORLD_HEIGHT - 60, 12000 * AREA);
+    if (softly) ctx.drawImage(washes, 0, 0, this.width, this.height);
+    this.paintTurf(ctx, 0, 0, this.width, this.height, 12000 * this.area);
     this.paintPaths(ctx, this.paths.filter((p) => !p.on));
 
     // Little finds, thickest where the noise says so
     const patch = createNoise2(art);
-    for (let i = 0; i < 620 * AREA; i++) {
+    for (let i = 0; i < 560 * this.landArea; i++) {
       const [x, y] = anywhere();
       const theme = this.regionAt(x, y);
       if (patch(x / 260, y / 210) + art.range(-0.25, 0.25) < 0.45 || this.onPath(x, y, 14)) continue;
@@ -1291,7 +1428,7 @@ export class TopDownMap {
       }
     }
     // Undergrowth gathers along the cliff tops
-    for (const points of this.islands) {
+    for (const points of this.coasts) {
       for (let i = 0; i < points.length; i += 3) {
         const [x, y] = points[i];
         if (patch(x / 170 + 40, y / 170) < 0.42 || this.onPath(x, y, 40)) continue;
@@ -1299,24 +1436,19 @@ export class TopDownMap {
       }
     }
     ctx.globalCompositeOperation = 'destination-in';
-    ctx.beginPath();
-    for (const points of this.islands) {
-      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.closePath();
-    }
+    this.traceIslands(ctx);
     ctx.fill();
-    target.drawImage(layer, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    target.drawImage(layer, 0, 0, this.width, this.height);
   }
 
   /** Region colours, painted tiny and stretched so that they melt into each other. */
   paintRegions(ctx) {
     const STEP = 18;
-    const small = createCanvas(WORLD_WIDTH / STEP, WORLD_HEIGHT / STEP);
+    const small = createCanvas(this.width / STEP, this.height / STEP);
     const sc = small.getContext('2d');
     for (let y = 0; y < small.height; y++) {
       for (let x = 0; x < small.width; x++) {
         const look = this.regionAt((x + 0.5) * STEP, (y + 0.5) * STEP);
-        if (look === this.theme) continue;
         sc.fillStyle = look.top;
         sc.fillRect(x, y, 1, 1);
       }
@@ -1324,10 +1456,11 @@ export class TopDownMap {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(small, 0, 0, small.width * STEP, small.height * STEP);
     // Nudged copies feather the borders further
     for (const [dx, dy, a] of [[0, 0, 0.5], [-26, 14, 0.4], [24, -18, 0.4], [10, 26, 0.35]]) {
       ctx.globalAlpha = a;
-      ctx.drawImage(small, dx, dy, WORLD_WIDTH, WORLD_HEIGHT);
+      ctx.drawImage(small, dx, dy, small.width * STEP, small.height * STEP);
     }
     ctx.restore();
   }
@@ -1374,7 +1507,12 @@ export class TopDownMap {
   }
 
   paintBridge(ctx, b) {
-    const { art, theme } = this;
+    if (b.dir === 'v') {
+      this.paintBridgeV(ctx, b);
+      return;
+    }
+    const { art } = this;
+    const theme = this.regionAt(b.x, b.y);
     const isStone = b.material === 'stone';
     const half = RIVER_HALF + 40;
     const top = b.y - BRIDGE_HALF_HEIGHT;
@@ -1437,8 +1575,49 @@ export class TopDownMap {
     for (const side of [-1, 1]) for (let i = 0; i < 4; i++) paintScrub(ctx, b.x + side * (half + art.range(-4, 16)), i % 2 ? top - art.range(2, 16) : top + height + art.range(8, 22), art.range(12, 22), theme.scrub, art);
   }
 
+  /** A bridge that runs north to south: a flat deck between two rails, with its trestles showing at the near end. */
+  paintBridgeV(ctx, b) {
+    const { art } = this;
+    const theme = this.regionAt(b.x, b.y);
+    const isStone = b.material === 'stone';
+    const [light, dark] = isStone ? ['#ddd2d3', '#8d8194'] : ['#dda26c', '#96587a'];
+    const { half, reach } = BRIDGE_V;
+    const [top, bottom] = [b.y - reach, b.y + reach];
+    fill(ctx, alpha(PLUM, 0.24), organic(art, b.x + 22, b.y + 40, half + 26, reach * 0.9, { wobble: 0.05 }));
+    for (const y of [b.y - 40, b.y + 45]) {
+      for (const side of [-1, 1]) {
+        const x = b.x + side * (half - 4);
+        if (isStone) stone(ctx, x, y + 74, 19, 70, dark, art);
+        else bough(ctx, [[x + art.range(-3, 3), y + 72], [x, y + 30], [x, y]], 16, 13, '#b5806a', '#5b3b58', art);
+      }
+    }
+    for (let y = top; y < bottom; y += 15) {
+      const [dx, skew] = [art.range(-4, 4), art.range(-3, 3)];
+      if (!isStone) {
+        plank(ctx, [b.x - half + dx, y + skew], [b.x + half + dx, y - skew], art.range(13, 15.5), mix(light, dark, art.range(0, 0.25)), art);
+        for (const side of [-1, 1]) dab(ctx, b.x + side * (half - 9), y, 1.7, 1.7, '#5b4a5c');
+      } else for (let x = -half + 12; x < half; x += art.range(23, 30)) form(ctx, organic(art, b.x + x + ((y / 15) % 2) * 6, y, art.range(12, 15), 8, { wobble: 0.1, step: 4 }), mix(light, WARM, art.range(0, 0.35)), mix(light, dark, art.range(0.3, 0.6)));
+    }
+    for (const side of [-1, 1]) {
+      const x = b.x + side * (half + 2);
+      if (isStone) for (let y = top; y <= bottom; y += art.range(20, 26)) stone(ctx, x + art.range(-2, 2), y + 8, art.range(11, 14), art.range(15, 22), light, art, { moss: art.next() < 0.3 ? [theme.topLight, theme.scrub] : null });
+      else {
+        const posts = [0, 0.34, 0.67, 1].map((t) => [x + art.range(-2, 2), top + 14 + t * (bottom - top - 10)]);
+        for (let i = 0; i < 3; i++) for (const h of [15, 29]) {
+          const [p, q] = [posts[i], posts[i + 1]];
+          const sag = [[p[0], p[1] - h], [(p[0] + q[0]) / 2 + side * 3, (p[1] + q[1]) / 2 - h + 7], [q[0], q[1] - h]];
+          line(ctx, '#8f6a58', 4.5, sag);
+          line(ctx, '#ecd2a4', 1.8, sag.map(([a, v]) => [a, v - 1]));
+        }
+        for (const [px, v] of posts) { plank(ctx, [px, v + 2], [px + art.range(-2, 2), v - 38], 11, '#b57a52', art); dab(ctx, px, v - 38, 5.5, 2.8, '#eabf92'); }
+      }
+      for (const y of [top, bottom]) paintScrub(ctx, x + side * art.range(6, 22), y + art.range(-10, 10), art.range(12, 22), theme.scrub, art);
+    }
+  }
+
   paintPond(ctx, { x, y, shore }) {
-    const { theme, art } = this;
+    const { art } = this;
+    const theme = this.themeAt(x, y);
     const grow = (k, j = 0) => shore.map(([px, py]) => [x + (px - x) * k + art.range(-j, j), y + (py - y) * k + art.range(-j, j)]);
     const [deep, bright] = [mix(theme.water, theme.seaDeep, 0.65), mix(theme.water, '#ffffff', 0.32)];
     fill(ctx, alpha(mix(theme.scrub, PLUM, 0.2), 0.35), organic(art, x, y + 3, 158, 92, { wobble: 0.16, count: 12 }));
@@ -1487,16 +1666,18 @@ export class TopDownMap {
     const { points, theme, w, top, bottom, drop: cliff } = t;
     const { art } = this;
     const size = (w * (top + bottom)) / 43200; // relative to a knoll
-    fill(ctx, alpha(PLUM, 0.2), points.map(([x, y]) => [x + 18 + art.range(-3, 3), y + cliff + 9 + art.range(-3, 3)]));
-    paintCliffs(ctx, points, cliff, theme, art);
+    fill(ctx, alpha(PLUM, 0.2), points.map((p) => [p[0] + 18 + art.range(-3, 3), p[1] + this.dropAt(t, p) + 9 + art.range(-3, 3)]));
+    paintCliffs(ctx, points, t.drops ? (x, y) => this.dropAt(t, [x, y]) : cliff, theme, art);
     paintTop(ctx, points, { ...theme, top: mix(theme.top, theme.topLight, 0.6), topLight: mix(theme.topLight, '#fff6dc', 0.25) }, art, 13);
     inside(ctx, points, () => {
       for (let i = 0; i < 9 * size; i++) fill(ctx, alpha(i % 2 ? theme.top : theme.topLight, 0.3), organic(art, t.x + art.range(-0.85, 0.85) * w, t.y + art.range(-top, bottom) * 0.85, art.range(30, 80), art.range(16, 38), { wobble: 0.3 }));
-      this.paintTurf(ctx, t.x - w * 1.1, t.y - top * 1.1, w * 2.2, (top + bottom) * 1.1, 560 * size, theme);
+      this.paintTurf(ctx, t.x - w * 1.1, t.y - top * 1.1, w * 2.2, (top + bottom) * 1.1, 560 * size, theme, t.tier === undefined ? null : (x, y) => this.landformAt(x, y) === t);
       for (let i = 0; i < 16 * size; i++) flower(ctx, t.x + art.range(-0.92, 0.92) * w, t.y + art.range(-top, bottom) * 0.88, art.range(3, 5.5), art.pick(theme.flowers), art);
     });
     this.dressRim(ctx, t);
-    this.paintSteps(ctx, t.x, t.y + bottom, cliff, theme);
+    if (t.climb) this.paintClimb(ctx, t.gx, t.gy, cliff, theme);
+    else if (!t.sealed) this.paintSteps(ctx, t.gx, t.gy, cliff, theme);
+    if (t.crater) this.paintCrater(ctx, t);
   }
 
   /** Sunken floor: the far wall drops from the northern rim, and the near rim simply hides what is behind it. */
@@ -1532,10 +1713,50 @@ export class TopDownMap {
     const { points, theme } = l;
     for (let i = 0; i < points.length; i += 4) {
       const [x, y] = points[i];
-      if (art.next() < 0.55 || Math.abs(x - l.x) < GATE_HALF + 28) continue;
+      if (art.next() < 0.55 || Math.abs(x - l.gx) < GATE_HALF + 28) continue;
       if (art.next() < 0.7) paintScrub(ctx, x, y, art.range(14, 28), theme.scrub, art);
       else stone(ctx, x, y + 5, art.range(9, 17), art.range(10, 20), theme.cliffLight, art);
     }
+  }
+
+  /** Handholds up a tall face: a rope ladder over knotted vines. */
+  paintClimb(ctx, cx, s, cliff, theme) {
+    const { art } = this;
+    const half = 34;
+    fill(ctx, alpha(PLUM, 0.22), organic(art, cx, s + cliff / 2, half + 24, cliff / 2 + 8, { wobble: 0.08, count: 12 }));
+    for (let i = 0; i < 8; i++) {
+      const x = cx + art.range(-1, 1) * (half + 14);
+      const vine = Array.from({ length: 6 }, (_, k) => [x + art.range(-9, 9), s - 4 + (k / 5) * cliff * art.range(0.6, 1)]);
+      line(ctx, mix(theme.scrub, PLUM, 0.25), 4, vine);
+      for (const [vx, vy] of vine) for (const a of [0.4, 2.6]) leaf(ctx, vx, vy, art.range(9, 15), a, 4, tone(theme.topLight, theme.scrub, art.next()), false);
+    }
+    const sway = (y) => Math.sin(y / 60) * 3;
+    const rungs = Math.round(cliff / 21);
+    for (const side of [-1, 1]) {
+      const rope = Array.from({ length: 9 }, (_, i) => { const y = s - 26 + (i / 8) * (cliff + 40); return [cx + side * half + sway(y), y]; });
+      line(ctx, '#8f6a58', 6, rope);
+      line(ctx, '#ecd2a4', 2.2, rope.map(([x, y]) => [x - 1, y]));
+      plank(ctx, [cx + side * half, s + 2], [cx + side * half, s - 42], 12, '#b57a52', art);
+    }
+    for (let i = 0; i <= rungs; i++) {
+      const y = s - 12 + (i / rungs) * (cliff + 18);
+      plank(ctx, [cx - half - 6 + sway(y), y + art.range(-2, 2)], [cx + half + 6 + sway(y), y + art.range(-2, 2)], 8.5, i % 5 ? '#cf9a68' : '#e3b07c', art);
+    }
+  }
+
+  /** A lake of lava in the top of a volcano. */
+  paintCrater(ctx, l) {
+    const { art } = this;
+    const { x, y, rx, ry } = l.crater;
+    const shape = (k) => organic(art, x, y, rx * k, ry * k, { wobble: 0.07, count: 12 });
+    fill(ctx, '#4a2c3c', shape(1.24));
+    fill(ctx, '#74384a', shape(1.12));
+    const lake = shape(1);
+    form(ctx, lake, '#ffb648', '#e8472c');
+    inside(ctx, lake, () => {
+      for (let i = 0; i < 26; i++) fill(ctx, alpha(i % 3 ? '#8f2f34' : '#ffe07a', i % 3 ? 0.55 : 0.8), organic(art, x + art.range(-1, 1) * rx, y + art.range(-1, 1) * ry, art.range(9, 34), art.range(4, 12), { wobble: 0.3 }));
+    });
+    for (let a = 0; a < 6.28; a += 0.34) stone(ctx, x + Math.cos(a) * rx * 1.17, y + Math.sin(a) * ry * 1.2 + 6, art.range(11, 22), art.range(12, 24), '#8a6470', art);
   }
 
   /** Worn slabs down a rock face from (cx, s), each a little out of line. */

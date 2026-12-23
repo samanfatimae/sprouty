@@ -1,12 +1,15 @@
 import Phaser from '../phaser.js';
-import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, CAMERA_ZOOM, DEPTH } from '../config.js';
+import { SEA_MARGIN, CAMERA_ZOOM, DEPTH } from '../config.js';
 import { RENDER_SCALE } from '../device.js';
+import { getBed } from '../art/objectTextures.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
 import { getTheme } from '../art/palette.js';
 import { enterWorld } from '../world/enterWorld.js';
 import { TopDownMap } from '../world/TopDownMap.js';
+import { Seasons, addSeasonBell } from '../world/Seasons.js';
 import { Player } from '../entities/Player.js';
+import { Glider } from '../entities/Glider.js';
 import { NPC } from '../entities/NPC.js';
 import { Animal } from '../entities/Animals.js';
 import { TreePlot } from '../entities/Tree.js';
@@ -30,6 +33,8 @@ import { JournalUI } from '../ui/JournalUI.js';
 import { MapUI } from '../ui/MapUI.js';
 import { Modals } from '../ui/Modals.js';
 
+const HIGH_ABOVE = { x: -1e6, y: 0 }; // hides nothing, so nothing on the ground need turn see-through
+
 export class GameScene extends Phaser.Scene {
   constructor() {
     super('GameScene');
@@ -42,17 +47,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    this.bell = null; // the scene object is used again for every world
     this.worldData = getWorldById(this.worldId);
     this.missions = getMissionsForWorld(this.worldId);
 
+    const { width, height } = this.worldData.layout;
     // The coastline's own colliders keep Sprouty on land
-    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    this.physics.world.setBounds(0, 0, width, height);
     this.cameras.main.setZoom(CAMERA_ZOOM * RENDER_SCALE);
     this.cameras.main.setBounds(
       -SEA_MARGIN.x,
       -SEA_MARGIN.y,
-      WORLD_WIDTH + SEA_MARGIN.x * 2,
-      WORLD_HEIGHT + SEA_MARGIN.y * 2
+      width + SEA_MARGIN.x * 2,
+      height + SEA_MARGIN.y * 2
     );
     this.cameras.main.setBackgroundColor(getTheme(this.worldId).seaMist);
 
@@ -65,12 +72,18 @@ export class GameScene extends Phaser.Scene {
     this.player = new Player(this, ...this.map.getStart());
     this.physics.add.collider(this.player, this.map.solids);
 
+    this.glider = this.worldData.glider ? new Glider(this, this.player, this.map) : null;
+    this.seasons = this.worldData.seasons ? new Seasons(this, this.map) : null;
+    this.listenToTheSky();
+    HUD.status = this.seasons?.label ?? '';
+
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12, 0, 50);
 
     // Keyboard bindings
     this.cursors = this.input.keyboard.createCursorKeys();
     this.keys = this.input.keyboard.addKeys({
       a: Phaser.Input.Keyboard.KeyCodes.A,
+      g: Phaser.Input.Keyboard.KeyCodes.G,
       d: Phaser.Input.Keyboard.KeyCodes.D,
       w: Phaser.Input.Keyboard.KeyCodes.W,
       s: Phaser.Input.Keyboard.KeyCodes.S,
@@ -125,12 +138,71 @@ export class GameScene extends Phaser.Scene {
     this.clueSigns = this.map.signSpots.map((s, i) => new ClueSign(this, s, i));
     this.guideSigns = this.map.guideSpots.map((s, i) => new GuideSign(this, s, i));
     this.collectibles = this.worldData.collectibles.map((c) => new Collectible(this, c));
+    this.buildExtras();
 
     const { culler } = this.map;
     for (const plot of this.treePlots) culler.add(plot.bed);
     culler.addActors([
       ...this.npcs, ...this.animals, ...this.treePlots, ...this.hiddenSeeds, ...this.clueSigns, ...this.guideSigns, ...this.collectibles
     ]);
+  }
+
+  /** The Season Bell, and trees raised in other worlds. */
+  buildExtras() {
+    const { culler } = this.map;
+    for (const { kind, x, y, mission } of this.worldData.extras ?? []) {
+      if (kind === 'bell') {
+        this.bell = culler.add(addSeasonBell(this, x, y));
+        this.map.addSolid(x, y - 10, 150, 22);
+        continue;
+      }
+      culler.add(this.add.image(x, y, getBed(this.textures, mission.worldId, mission.index)).setDepth(DEPTH.FLAT));
+      culler.add(this.add.image(x, y + 14, `tree_${mission.species.toLowerCase()}_5`).setOrigin(0.5, 0.9).setScale(1.15).setDepth(DEPTH.ENTITY + y));
+      this.map.addSolid(x, y - 6, 44, 18);
+    }
+  }
+
+  listenToTheSky() {
+    const text = (message, color) => this.spawnFloatingText(this.player.x, this.player.y - 190, message, color);
+    this.events.off('season').on('season', (name) => UIManager.toast(`${name} comes to the Grand Realm`));
+    this.events.off('glider-breeze').on('glider-breeze', () => UIManager.toast('A sea breeze carries you back to land'));
+    this.events.off('glider-landed').on('glider-landed', () => this.refreshHUD(true));
+    this.events.off('glider-ring').on('glider-ring', ({ coins, whole }) => {
+      EconomySystem.addCoins(coins);
+      text(whole ? `Perfect flight! +${coins} Coins` : `+${coins}`, '#f6c83d');
+    });
+    this.landName = null;
+    this.landFor = 0;
+    this.rainClock = 0;
+  }
+
+  /** Names each land on arrival, plays its tune, and lets rain fill the watering can. */
+  updateSky(dt) {
+    if (!this.seasons) return;
+    this.seasons.update(dt);
+    this.glider?.animate(dt);
+    this.map.fitHaze();
+    if ((this.landFor += dt) > 0.8) {
+      this.landFor = 0;
+      const { x, y } = this.player;
+      const id = this.map.landIdAt(x, y);
+      if (id !== this.landName) {
+        // Said only if Sprouty is still there at the next look, so that borders do not chatter
+        if (this.landNext === id) {
+          const { name, musicKey } = getWorldById(id);
+          if (this.landName) UIManager.toast(id === this.worldId ? 'The Heartland' : name);
+          this.landName = id;
+          AudioSystem.startMusic(musicKey);
+        }
+        this.landNext = id;
+      }
+    }
+    if (this.seasons.raining && (this.rainClock += dt) > 4) {
+      this.rainClock = 0;
+      if (InventorySystem.getResourceCount('water') < 12) InventorySystem.addResource('water', 1);
+    }
+    const height = this.glider?.active ? ` · ${Math.round(this.glider.altitude / 10) * 10} m up` : '';
+    HUD.status = this.seasons.label + height;
   }
 
   setupUICallbacks() {
@@ -183,6 +255,7 @@ export class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     const dt = delta / 1000;
+    this.updateSky(dt);
     this.map.culler.update();
     this.player.animate(dt);
     for (const npc of this.npcs) npc.update(dt, this.player);
@@ -250,11 +323,14 @@ export class GameScene extends Phaser.Scene {
       run: keys.shift.isDown || UIManager.touchInput.run
     };
 
-    this.player.update(dt, input);
-    this.map.update(this.player);
+    const flying = Boolean(this.glider?.active);
+    if (flying) this.glider.update(dt, input);
+    else this.player.update(dt, input);
+    this.map.update(flying ? HIGH_ABOVE : this.player);
+    if (Phaser.Input.Keyboard.JustDown(this.keys.g)) this.glider?.active ? this.glider.land() : this.glider?.launch();
 
     // Auto-collect world resource/coin pickups on touch
-    this.checkAutoCollectibles();
+    if (!flying) this.checkAutoCollectibles();
 
     // Update NPC/Animal clue badges & Active Plot markers & Seed visibility
     this.updateWorldIndicators();
@@ -342,6 +418,11 @@ export class GameScene extends Phaser.Scene {
 
   // The closest thing in reach wins; a hidden seed always takes priority
   computeNearestContext() {
+    if (this.glider?.active) {
+      if (this.glider.settling || this.glider.rescue) return null;
+      const { landing } = this.glider;
+      return { id: `glide_${landing}`, label: landing ? 'Keep gliding' : 'Land', icon: './assets/icons/Seeds_And_Plants/Leaves.svg', key: 'SPACE', onTrigger: () => this.glider.land() };
+    }
     const distanceTo = (o) => Phaser.Math.Distance.BetweenPoints(this.player, o);
 
     // 1. Check Hidden Seed Spot for active mission first!
@@ -363,6 +444,7 @@ export class GameScene extends Phaser.Scene {
       ...this.waterNodes.map((o) => ({ o, reach: 190, build: () => this.waterContext(o) })),
       ...this.npcs.map((o) => ({ o, reach: 110, build: () => this.npcContext(o) })),
       ...this.animals.map((o) => ({ o, reach: 105, build: () => this.animalContext(o) })),
+      ...(this.bell ? [{ o: this.bell, reach: 130, build: () => this.bellContext() }] : []),
       ...[...this.clueSigns.filter((s) => s.visible), ...this.guideSigns].map((o) => ({ o, reach: 130, build: () => this.signContext(o) }))
     ];
 
@@ -376,7 +458,9 @@ export class GameScene extends Phaser.Scene {
         bestScore = score;
       }
     }
-    return best ? best.build() : null;
+    if (best) return best.build();
+    if (!this.glider?.canLaunch()) return null;
+    return { id: 'glide', label: 'Open the glider', icon: './assets/icons/Seeds_And_Plants/Leaves.svg', key: 'SPACE', onTrigger: () => this.glider.launch() };
   }
 
   plotContext(plot) {
@@ -479,6 +563,23 @@ export class GameScene extends Phaser.Scene {
           ...dlg,
           onClose: () => this.refreshHUD(true)
         });
+      }
+    };
+  }
+
+  bellContext() {
+    return {
+      id: 'season_bell',
+      label: 'Ring the Season Bell',
+      icon: './assets/icons/Seeds_And_Plants/Sunlight.svg',
+      key: 'E',
+      onTrigger: () => {
+        this.player.faceTowards(this.bell);
+        this.player.playActionPose('interact', 420);
+        AudioSystem.playBell();
+        this.tweens.add({ targets: this.bell, angle: { from: -4, to: 4 }, duration: 110, yoyo: true, repeat: 4, onComplete: () => this.bell.setAngle(0) });
+        this.spawnSparkles(this.bell.x, this.bell.y - 90);
+        this.seasons.next();
       }
     };
   }

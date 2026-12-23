@@ -107,9 +107,13 @@ class SaveSystemClass {
       if (!parsed || typeof parsed !== 'object') return fallback;
 
       // Deep-merge safely so newly added worlds/missions/fields never break old saves
+      // Finishing a world opens the next one, also when that next one was added to the game later
+      const unlockedWorlds = WORLDS.filter((w, i) => (parsed.unlockedWorlds || fallback.unlockedWorlds).includes(w.id) || (parsed.completedWorlds || []).includes(WORLDS[i - 1]?.id)).map((w) => w.id);
+
       return {
         ...fallback,
         ...parsed,
+        unlockedWorlds,
         resources: { ...fallback.resources, ...(parsed.resources || {}) },
         settings: { ...fallback.settings, ...(parsed.settings || {}) },
         missionProgress: { ...fallback.missionProgress, ...(parsed.missionProgress || {}) },

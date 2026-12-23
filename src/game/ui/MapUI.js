@@ -1,7 +1,6 @@
 import { getPortraitUrl } from '../art/characters.js';
 import { UIManager } from './UIManager.js';
 import { icon, iconButton } from './components.js';
-import { WORLD_WIDTH, WORLD_HEIGHT } from '../config.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
@@ -9,11 +8,12 @@ import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 export const MapUI = {
   open(worldId, player, mapImageUrl) {
     const world = getWorldById(worldId);
+    const { width, height } = world.layout;
     const missions = getMissionsForWorld(worldId);
     const active = ProgressionSystem.getActiveMission(worldId);
 
     const pct = (v, size) => Math.max(5, Math.min(95, (v / size) * 100));
-    const at = (x, y) => `left:${pct(x, WORLD_WIDTH)}%;top:${pct(y, WORLD_HEIGHT)}%;`;
+    const at = (x, y) => `left:${pct(x, width)}%;top:${pct(y, height)}%;`;
 
     const pins = [];
     const pin = (x, y, cls, title, content, label = '') =>
@@ -47,7 +47,7 @@ export const MapUI = {
 
     const html = `
       <div class="scrim">
-        <section class="map" role="dialog" aria-label="Map of ${world.name}">
+        <section class="map" style="--ratio: ${(width / height).toFixed(3)}" role="dialog" aria-label="Map of ${world.name}">
           <img class="map-bg" src="${mapImageUrl}" alt="" />
           ${pins.join('')}
           <h2>${world.name}</h2>

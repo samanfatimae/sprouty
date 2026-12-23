@@ -54,7 +54,7 @@ export const JournalUI = {
           </ul>
           ${
             showHint
-              ? `<p class="note">${active.hintText} It is ${getRegionName(active.seedLocation.x, active.seedLocation.y)}.</p>`
+              ? `<p class="note">${active.hintText} It is ${getRegionName(world, active.seedLocation.x, active.seedLocation.y)}.</p>`
               : ''
           }
           <button class="btn tonal" id="journal-hint-btn">${icon('hint')}${showHint ? 'Hide hint' : 'Hint'}</button>`

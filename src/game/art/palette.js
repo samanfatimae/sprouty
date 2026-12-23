@@ -84,6 +84,17 @@ export const THEMES = {
   }
 };
 
+// The country between the six lands of the last level
+THEMES.grand_realm = {
+  ...THEMES.farmland,
+  seaDeep: '#3a83bc', seaMist: '#b3d9e8', top: '#86bd62', topLight: '#b4da7c', kinds: ['oak', 'blossom', 'willow', 'pine', 'golden'],
+  regions: [
+    { top: '#a3cb72', topLight: '#cbe494', flowers: ['#ffb3c8', '#ffd76a', '#ffffff'], trees: ['obj_tree_round:5', 'obj_tree_round:0'], decor: { obj_flower_patch: 8, obj_grass_tuft: 4, obj_bush: 2 } },
+    { top: '#6fae74', topLight: '#98cb86', scrub: '#437a55', trees: ['obj_tree_round:6', 'obj_pine_tree:1'], decor: { obj_fern: 6, obj_flower_patch: 3, obj_rock_mossy: 2, obj_mushroom_brown: 2 } },
+    { top: '#c4c76a', topLight: '#e2e08e', scrub: '#94954a', trees: ['obj_tree_round:4', 'obj_tree_round:1'], decor: { obj_dry_grass: 5, obj_grass_tuft: 4, obj_flower_patch: 4 } }
+  ]
+};
+
 export const getTheme = (worldId) => THEMES[worldId] || THEMES.farmland;
 
 const toRgb = (hex) => {

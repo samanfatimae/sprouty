@@ -20,7 +20,7 @@ export class TreePlot extends Phaser.GameObjects.Container {
     this.mission = mission;
 
     // Tilled bed, flat on the ground so Sprouty can stand on it
-    this.bed = scene.add.image(mission.plotX, mission.plotY, getBed(scene.textures, mission.worldId, mission.index)).setDepth(DEPTH.FLAT);
+    this.bed = scene.add.image(mission.plotX, mission.plotY, getBed(scene.textures, mission.biome ?? mission.worldId, mission.index)).setDepth(DEPTH.FLAT);
 
     // Dug earth in the middle of the bed
     this.soil = scene.add.image(0, 2, 'dug_soil');

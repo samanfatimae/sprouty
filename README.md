@@ -1,6 +1,6 @@
 # SPROUTY — 2D Top-Down Adventure Farming Game
 
-A colourful, relaxing 2D top-down adventure, exploration, and farming game built with **Phaser 3**, **JavaScript**, **Vite**, and **LocalStorage**. Explore 6 illustrated worlds, cross hills and valleys, follow signboards and NPC & animal clues, discover hidden seeds, gather resources, upgrade farming equipment, and grow 36 unique trees!
+A colourful, relaxing 2D top-down adventure, exploration, and farming game built with **Phaser 3**, **JavaScript**, **Vite**, and **LocalStorage**. Explore 7 illustrated worlds of very different shapes and sizes, cross hills and valleys, climb mountains and glide back down, follow signboards and NPC & animal clues, discover hidden seeds, gather resources, upgrade farming equipment, and grow 42 unique trees!
 
 ---
 
@@ -72,6 +72,8 @@ publishes an APK, but signs it with a temporary one, so players must uninstall (
 - **Shift**: Skip faster
 - **E**: Interact (talk to NPCs/animals, read signboards, discover hidden seeds, collect water)
 - **Space**: Contextual farming action on the active tree plot
+- **Rope ladders**: walk up or down onto them to climb
+- **Space** (or **G**) on high ground in the Grand Realm: open the leaf glider. Steer with the movement keys, hold **Shift** to dive, and press **Space** again to land
 - **1 – 6**: Quick-select owned equipment
 - **I**: Open / close Inventory
 - **J**: Open / close Adventure Journal
@@ -83,6 +85,7 @@ publishes an APK, but signs it with a temporary one, so players must uninstall (
 ### Mobile Landscape
 - **Joystick**: touch anywhere on the left and it appears under your thumb; push past its rim to run
 - One **action button** on the right appears whenever something is in reach (talk, read, dig, water)
+- The same button opens the glider on high ground, and lands it
 - Tap a conversation to turn its page, or beside a menu to close it; Android's **back** button closes menus and pauses
 - Tap the quest card for all steps, the coins for the shop, and the menu button for worlds and settings
 - The joystick can be set to Auto, On or Off in the pause menu, and vibration switched off
@@ -94,7 +97,7 @@ Each world's painted ground is saved on the device after the first visit (`src/g
 
 ---
 
-## Worlds & Progression (36 Tree Missions)
+## Worlds & Progression (42 Tree Missions)
 
 Each world features **6 progressive tree missions**. Completing all 6 trees unlocks the next world:
 
@@ -104,6 +107,12 @@ Each world features **6 progressive tree missions**. Completing all 6 trees unlo
 4. **Mountain Valley** (6 Pine missions) — Cave & cliff terrain, Farm Tractor, protective stone borders.
 5. **Desert Oasis** (6 Cactus missions) — Scarce oasis pools, sun-baked hardpan, Improved Tractor.
 6. **Enchanted Forest** (6 Magic Tree missions) — Luminous twilight grove using all tools, supplies, and skills.
+7. **The Grand Realm** (one tree of every kind) — All six lands on one continent, around a new Heartland.
+   - **Seasons** follow one another every 100 seconds, or whenever the Season Bell is rung, and each land has **weather** of its own.
+   - **Cloudspire** and the volcano **Ember Peak** can be climbed by steps and rope ladders, and left by **glider**: warm air lifts it, golden rings pay coins.
+   - The last seed lies on a table mountain that can only be reached through the air.
+
+Each world's size and coastline is described in `src/game/data/layouts.js`, and the Grand Realm in `src/game/data/grandRealm.js`.
 
 ---
 

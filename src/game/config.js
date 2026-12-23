@@ -1,24 +1,17 @@
 export const GAME_WIDTH = 1920;
 export const GAME_HEIGHT = 1080;
-export const WORLD_WIDTH = 5400;
-export const WORLD_HEIGHT = 3000;
 export const SEA_MARGIN = { x: 560, y: 440 }; // open water around the world
 export const CAMERA_ZOOM = 0.8;
-
-// Everything interactive sits inside; the coastline wobbles around this edge
-export const PLAY_BOUNDS = { left: 110, top: 190, right: WORLD_WIDTH - 110, bottom: WORLD_HEIGHT - 90 };
 
 // Entities are depth-sorted by the y of their feet, offset to stay above the ground
 export const DEPTH = { GROUND: 0, WATER: 1, FLAT: 2, ENTITY: 10, EFFECTS: 5000 };
 
-// The main trail winds from west to east; bridges in worlds.js are placed on it
-export function getTrailY(x) {
-  return 1500 + 270 * Math.sin((x / WORLD_WIDTH) * Math.PI * 3);
-}
-
-export function getRegionName(x, y) {
-  const ns = y < WORLD_HEIGHT * 0.38 ? 'north' : y > WORLD_HEIGHT * 0.62 ? 'south' : '';
-  const ew = x < WORLD_WIDTH / 3 ? 'west' : x > (WORLD_WIDTH * 2) / 3 ? 'east' : '';
+/** Where something is, in words. The Grand Realm goes by the names of its lands. */
+export function getRegionName({ layout, lands }, x, y) {
+  const land = lands?.find((l) => x > l.x && y > l.y && x < l.x + l.width && y < l.y + l.height);
+  if (lands) return land ? `${land.on ? 'on' : 'in'} ${land.name}` : 'in the Heartland';
+  const ns = y < layout.height * 0.36 ? 'north' : y > layout.height * 0.64 ? 'south' : '';
+  const ew = x < layout.width * 0.33 ? 'west' : x > layout.width * 0.67 ? 'east' : '';
   return ns || ew ? `in the ${ns}${ew}` : 'near the middle of the map';
 }
 

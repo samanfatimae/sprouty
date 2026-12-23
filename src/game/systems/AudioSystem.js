@@ -301,6 +301,71 @@ class AudioSystemClass {
     );
   }
 
+  // --- Sky and weather ------------------------------------------------------------
+
+  playGliderOpen() {
+    this.playNoise({ freq: 500, endFreq: 2600, duration: 0.5, attack: 0.12, volume: 0.13 });
+    this.playGrains(5, 0.25, { freq: 3300, volume: 0.07 });
+    [392, 523.25, 783.99].forEach((freq, i) => this.playTone({ freq, duration: 0.3, volume: 0.07, delay: 0.12 + i * 0.09 }));
+  }
+
+  playGliderLand() {
+    this.playNoise({ freq: 1800, endFreq: 500, duration: 0.3, attack: 0.04, volume: 0.1 });
+    this.playTone({ freq: 523.25, endFreq: 392, duration: 0.18, volume: 0.06 });
+  }
+
+  playUpdraft() {
+    this.playNoise({ freq: 400, endFreq: 1500, duration: 1.1, attack: 0.5, volume: 0.09 });
+    this.playTone({ freq: 330, endFreq: 660, duration: 0.8, volume: 0.03 });
+  }
+
+  /** Each ring in a flight rings a step higher than the last. */
+  playRing(streak) {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+    const freq = scale[Math.min(scale.length - 1, streak - 1)];
+    this.playTone({ freq, duration: 0.3, type: 'triangle', volume: 0.11 });
+    this.playTone({ freq: freq * 2, duration: 0.4, volume: 0.05, delay: 0.06 });
+  }
+
+  playBell() {
+    [[392, 0.13, 2.4], [784, 0.07, 1.9], [1081, 0.05, 1.3], [1568, 0.03, 0.9]].forEach(([freq, volume, duration]) => this.playTone({ freq, duration, volume }));
+    this.playNoise({ freq: 2400, q: 4, duration: 0.04, volume: 0.12 });
+  }
+
+  playThunder(delay = 0) {
+    this.playNoise({ freq: 150, endFreq: 55, q: 0.4, filter: 'lowpass', duration: 2.3, attack: 0.12, volume: 0.5, delay });
+    this.playNoise({ freq: 420, endFreq: 90, q: 0.5, duration: 0.9, attack: 0.02, volume: 0.12, delay });
+  }
+
+  /** Steady rain and wind, each from 0 to 1. Call as often as you like; changes are smooth. */
+  setAmbience({ rain = 0, wind = 0 }) {
+    const levels = this.isSoundOn() ? { rain: rain * 0.075, wind: wind * 0.11 } : { rain: 0, wind: 0 };
+    if (!this.ambience) {
+      if (!levels.rain && !levels.wind) return;
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      const loop = (type, freq, q) => {
+        const source = this.ctx.createBufferSource();
+        source.buffer = this.noise;
+        source.loop = true;
+        const shape = this.ctx.createBiquadFilter();
+        shape.type = type;
+        shape.frequency.value = freq;
+        shape.Q.value = q;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        source.connect(shape);
+        shape.connect(gain);
+        gain.connect(this.out);
+        source.start();
+        return { gain, shape };
+      };
+      this.ambience = { rain: loop('highpass', 1900, 0.3), wind: loop('bandpass', 420, 1.1) };
+    }
+    const now = this.ctx.currentTime;
+    for (const name of ['rain', 'wind']) this.ambience[name].gain.gain.setTargetAtTime(levels[name], now, 0.5);
+    this.ambience.wind.shape.frequency.setTargetAtTime(400 + Math.sin(now * 0.7) * 130 + Math.sin(now * 1.9) * 60, now, 0.3);
+  }
+
   // --- Farming ------------------------------------------------------------------
 
   playKnock(freq = 260, delay = 0) {
