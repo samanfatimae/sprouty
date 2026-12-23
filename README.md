@@ -39,14 +39,15 @@ npm run sync:android   # copy the game into android/, then build it with Android
 
 ## Releasing
 
-Pushing a version tag makes GitHub Actions build both apps and publish them as a GitHub release:
+Every push to `main` makes GitHub Actions build both apps. When the version is new, it also publishes them as a GitHub release:
 
 ```bash
 npm version patch      # or minor / major: updates package.json, commits and tags
-git push --follow-tags
+git push
 ```
 
-To test the builds without releasing, run the **Release** workflow from the Actions tab and download its artifacts.
+To test builds without releasing, push without changing the version (or run the **Release** workflow by hand) and download the
+artifacts from the Actions tab.
 
 ### Android signing key (set up once)
 Android only installs an update over an existing app when both are signed with the same key. Without a key the workflow still
