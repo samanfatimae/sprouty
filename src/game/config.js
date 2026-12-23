@@ -1,7 +1,7 @@
 export const GAME_WIDTH = 1920;
 export const GAME_HEIGHT = 1080;
-export const WORLD_WIDTH = 3600;
-export const WORLD_HEIGHT = 2000;
+export const WORLD_WIDTH = 5400;
+export const WORLD_HEIGHT = 3000;
 export const SEA_MARGIN = { x: 560, y: 440 }; // open water around the world
 export const CAMERA_ZOOM = 0.8;
 
@@ -13,7 +13,7 @@ export const DEPTH = { GROUND: 0, WATER: 1, FLAT: 2, ENTITY: 10, EFFECTS: 5000 }
 
 // The main trail winds from west to east; bridges in worlds.js are placed on it
 export function getTrailY(x) {
-  return 1000 + 180 * Math.sin((x / WORLD_WIDTH) * Math.PI * 3);
+  return 1500 + 270 * Math.sin((x / WORLD_WIDTH) * Math.PI * 3);
 }
 
 export function getRegionName(x, y) {

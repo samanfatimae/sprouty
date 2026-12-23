@@ -1,6 +1,9 @@
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 
+// These open and close with a sound of their own; talking and celebrations already have one
+const AUDIBLE_MODALS = new Set(['inventory', 'shop', 'journal', 'map', 'pause', 'settings']);
+
 class UIManagerClass {
   constructor() {
     this.root = null;
@@ -111,6 +114,7 @@ class UIManagerClass {
   }
 
   closeModal() {
+    if (AUDIBLE_MODALS.has(this.activeModal)) AudioSystem.playClose();
     this.activeModal = null;
     if (this.modalEl) {
       this.modalEl.innerHTML = '';
@@ -120,6 +124,8 @@ class UIManagerClass {
   }
 
   setModalContent(name, html, onBind) {
+    // Menus re-render in place, so only a change of modal counts as opening one
+    if (AUDIBLE_MODALS.has(name) && name !== this.activeModal) AudioSystem.playOpen(name);
     this.activeModal = name;
     this.modalEl.innerHTML = html;
     this.modalEl.style.pointerEvents = 'auto';

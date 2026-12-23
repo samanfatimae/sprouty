@@ -2,7 +2,27 @@ import Phaser from '../phaser.js';
 import { DEPTH } from '../config.js';
 import { AudioSystem } from '../systems/AudioSystem.js';
 import { InventorySystem } from '../systems/InventorySystem.js';
+import { Footprints } from '../world/Footprints.js';
 import { CartoonActor } from './CartoonActor.js';
+
+// A playful mix of walking and one-legged hops. Each leg's turn is one move, picked at random.
+// `time` is in seconds, `height` in world units; `hops` are the parts of the turn spent in the air,
+// and `flair` is how far the arms fly up.
+const MOVES = {
+  step: { chance: 38, time: 0.34, height: 0, flair: 0, hops: [] },
+  hop: { chance: 34, time: 0.46, height: 17, flair: 0, hops: [[0.34, 0.84]] },
+  double: { chance: 12, time: 0.66, height: 13, flair: 0.3, hops: [[0.2, 0.5], [0.58, 0.88]] },
+  leap: { chance: 11, time: 0.6, height: 36, flair: 1, hops: [[0.26, 0.86]] },
+  twirl: { chance: 5, time: 0.64, height: 27, flair: 0.8, hops: [[0.24, 0.86]] }
+};
+const EVERYDAY = new Set(['step', 'hop']); // the others never come twice in a row
+const RUN_TIME = 0.78; // moves are quicker and higher at a run
+const RUN_HEIGHT = 1.3;
+const AIR_DRIVE = 1.1; // a slight surge in the air, made up for on the ground
+const STEP_WEIGHT = 0.5; // the step is lighter than the landing, for a da-DUM rhythm
+const TURN = [['side', false], ['down', false], ['side', true], ['up', false]]; // facings around a twirl
+
+const vary = (amount) => 1 + (Math.random() * 2 - 1) * amount;
 
 export class Player extends Phaser.GameObjects.Container {
   constructor(scene, x, y) {
@@ -24,9 +44,19 @@ export class Player extends Phaser.GameObjects.Container {
     this.isActing = false;
     this.actionStart = 0;
     this.actionDuration = 0;
-    this.stepTimer = 0;
     this.baseWalkSpeed = 300;
     this.baseRunSpeed = 450;
+
+    this.map = scene.map;
+    this.footprints = new Footprints(scene, scene.map);
+    this.moving = false;
+    this.running = false;
+    this.heading = Math.PI / 2;
+    this.airborne = false;
+    this.skipping = false;
+    this.move = null; // set by startBeat()
+    this.moveName = 'step';
+    this.hopIndex = -1;
     this.setDepth(DEPTH.ENTITY + y);
   }
 
@@ -36,6 +66,7 @@ export class Player extends Phaser.GameObjects.Container {
   }
 
   halt() {
+    this.moving = false;
     this.body.setVelocity(0, 0);
   }
 
@@ -58,18 +89,91 @@ export class Player extends Phaser.GameObjects.Container {
         pose.action = null;
       }
     }
-    // Ease in and out of the walk; steps lengthen with real speed
-    const velocity = this.body.velocity.length();
-    const target = velocity > 10 ? Math.min(1.25, 0.6 + velocity / 750) : 0;
-    pose.speed += (target - pose.speed) * (1 - Math.exp(-dt * 13));
-    if (pose.speed < 0.01) {
-      pose.speed = 0;
-      pose.phase = 0;
-    }
-    pose.phase += dt * (velocity > 10 ? 6 + velocity * 0.018 : 6);
-    pose.facing = this.facing;
-    this.sprite.setFlipX(this.facing === 'side' && this.flip);
+    this.animateSkip(dt, pose);
+    const [facing, flip] = this.getFacing(pose);
+    pose.facing = facing;
+    this.sprite.setFlipX(facing === 'side' && flip);
     this.sprite.animate(dt);
+  }
+
+  animateSkip(dt, pose) {
+    if (this.moving && !this.skipping) {
+      this.skipping = true;
+      this.startBeat(pose, 0);
+    } else if (this.skipping) {
+      pose.beat += dt / this.move.time;
+      const hopIndex = this.move.hops.findIndex(([from, to]) => pose.beat >= from && pose.beat < to);
+      if (this.airborne && hopIndex !== this.hopIndex) {
+        this.airborne = false;
+        this.touchGround(pose.lead, 0.75 + this.move.height / 70);
+      }
+      if (!this.airborne && hopIndex >= 0 && this.moving) {
+        this.airborne = true;
+        this.hopIndex = hopIndex;
+        AudioSystem.playHop(this.map.surfaceAt(this.x, this.y), this.move.height / 17, this.moveName === 'twirl');
+      }
+      // Finish a hop already begun, but start nothing new once the keys are released
+      if (!this.moving && !this.airborne) this.skipping = false;
+      else if (pose.beat >= 1) this.startBeat(pose, pose.beat - 1);
+    }
+
+    let lift = 0;
+    let stretch = 0;
+    if (this.airborne) {
+      const k = this.getHopProgress(pose);
+      lift = Math.sin(k * Math.PI);
+      stretch = 0.05 * Math.cos(k * Math.PI) ** 2;
+    } else if (this.skipping) stretch = -0.07; // knees give a little on the ground
+    pose.stretch += (stretch - pose.stretch) * (1 - Math.exp(-dt * 26));
+    pose.skip += ((this.skipping ? 1 : 0) - pose.skip) * (1 - Math.exp(-dt * 16));
+    if (pose.skip < 0.01) pose.skip = 0;
+
+    const height = lift * (this.move?.height ?? 0);
+    this.sprite.y = 3 - height;
+    this.shadow.setScale(1 - height / 110);
+  }
+
+  /** How far through the current hop, 0 to 1. */
+  getHopProgress(pose) {
+    const [from, to] = this.move.hops[this.hopIndex];
+    return (pose.beat - from) / (to - from);
+  }
+
+  /** Where Sprouty looks: the way they are going, except while spinning in the air. */
+  getFacing(pose) {
+    if (!this.airborne || this.moveName !== 'twirl' || this.isActing) return [this.facing, this.flip];
+    const start = TURN.findIndex(([facing, flip]) => facing === this.facing && (facing !== 'side' || flip === this.flip));
+    return TURN[(start + Math.floor(this.getHopProgress(pose) * 4 + 0.5)) % 4];
+  }
+
+  /** Steps onto the other leg, with a freshly picked move. */
+  startBeat(pose, beat) {
+    pose.lead = -pose.lead;
+    pose.beat = beat;
+    this.hopIndex = -1;
+    this.moveName = this.pickMove();
+    const { time, height, flair, hops } = MOVES[this.moveName];
+    const airShare = hops.reduce((sum, [from, to]) => sum + to - from, 0);
+    this.move = {
+      hops,
+      time: time * vary(0.1) * (this.running ? RUN_TIME : 1),
+      height: height * vary(0.22) * (this.running ? RUN_HEIGHT : 1),
+      groundDrive: (1 - AIR_DRIVE * airShare) / (1 - airShare)
+    };
+    pose.flair = flair;
+    this.touchGround(pose.lead, hops.length ? STEP_WEIGHT : 0.75);
+  }
+
+  pickMove() {
+    const options = Object.entries(MOVES).filter(([name]) => EVERYDAY.has(name) || name !== this.moveName);
+    let roll = Math.random() * options.reduce((sum, [, { chance }]) => sum + chance, 0);
+    return options.find(([, { chance }]) => (roll -= chance) < 0)?.[0] ?? 'hop';
+  }
+
+  touchGround(foot, weight) {
+    const surface = this.map.surfaceAt(this.x, this.y);
+    AudioSystem.playStep(surface, weight * (this.running ? 1.25 : 1), foot);
+    this.footprints.stamp(this.x, this.y, this.heading, surface, foot);
   }
 
   update(dt, input) {
@@ -90,21 +194,18 @@ export class Player extends Phaser.GameObjects.Container {
     const dy = input.y / Math.max(1, len);
 
     const boosted = InventorySystem.isPowerUpActive();
-    const running = input.run || boosted;
-    const speed = (running ? this.baseRunSpeed : this.baseWalkSpeed) * (boosted ? 1.38 : 1);
-    this.body.setVelocity(dx * speed, dy * speed);
+    this.moving = true;
+    this.running = Boolean(input.run || boosted);
+    this.heading = Math.atan2(dy, dx);
+    const speed = (this.running ? this.baseRunSpeed : this.baseWalkSpeed) * (boosted ? 1.38 : 1);
+    const drive = this.airborne ? AIR_DRIVE : (this.move?.groundDrive ?? 1);
+    this.body.setVelocity(dx * speed * drive, dy * speed * drive);
 
     if (Math.abs(dx) >= Math.abs(dy) * 0.8) {
       this.facing = 'side';
       this.flip = dx < 0;
     } else {
       this.facing = dy < 0 ? 'up' : 'down';
-    }
-
-    this.stepTimer += dt;
-    if (this.stepTimer >= (running ? 0.24 : 0.34)) {
-      this.stepTimer = 0;
-      AudioSystem.playStep();
     }
   }
 }

@@ -1,6 +1,6 @@
 # SPROUTY — 2D Top-Down Adventure Farming Game
 
-A colourful, relaxing 2D top-down adventure, exploration, and farming game built with **Phaser 3**, **JavaScript**, **Vite**, and **LocalStorage**. Explore 6 illustrated worlds, follow NPC & animal clues, discover hidden seeds, gather resources, upgrade farming equipment, and grow 36 unique trees!
+A colourful, relaxing 2D top-down adventure, exploration, and farming game built with **Phaser 3**, **JavaScript**, **Vite**, and **LocalStorage**. Explore 6 illustrated worlds, cross hills and valleys, follow signboards and NPC & animal clues, discover hidden seeds, gather resources, upgrade farming equipment, and grow 36 unique trees!
 
 ---
 
@@ -31,9 +31,9 @@ npm run preview
 ## Controls
 
 ### Desktop
-- **W / A / S / D** or **Arrow keys**: Walk in 8 directions
-- **Shift**: Run faster
-- **E**: Interact (talk to NPCs/animals, discover hidden seeds, collect water)
+- **W / A / S / D** or **Arrow keys**: Skip in 8 directions, leaving fading footprints on soft ground
+- **Shift**: Skip faster
+- **E**: Interact (talk to NPCs/animals, read signboards, discover hidden seeds, collect water)
 - **Space**: Contextual farming action on the active tree plot
 - **1 – 6**: Quick-select owned equipment
 - **I**: Open / close Inventory
@@ -78,7 +78,7 @@ sprouty/
         ├── entities/         # Player, NPC, Animals, TreePlot, Collectible & HiddenSeedSpot
         ├── scenes/           # Boot, Preload, MainMenu, WorldSelection, Game, Shop, Completion
         ├── systems/          # Save, Progression, Farming, Inventory, Economy, Dialogue, Quest, Audio
-        ├── art/              # Palettes, painted islands & scenery, procedurally animated characters
-        ├── world/            # TopDownMap: ground painting, scenery & solid colliders
+        ├── art/              # Brush toolkit, plants, props, terrain & characters, all painted in code with random variants
+        ├── world/            # TopDownMap: winding coast, trail, rivers, paths, scenery & solid colliders; Footprints
         └── ui/               # HUD, DialogueUI, InventoryUI, ShopUI, JournalUI, MapUI, Modals
 ```

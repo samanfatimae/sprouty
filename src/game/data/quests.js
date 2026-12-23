@@ -43,7 +43,7 @@ export function buildMissionObjectives(mission, missionProgress, world) {
   const objectives = [
     {
       id: 'clue',
-      text: cluePerson ? `Talk to ${cluePerson.name} for a clue` : 'Follow clues in the area',
+      text: cluePerson ? `Ask ${cluePerson.name} or read a signboard` : 'Follow clues in the area',
       done: clueDone || seedDone
     },
     {

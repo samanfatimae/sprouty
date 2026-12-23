@@ -9,13 +9,14 @@ export const DialogueUI = {
     const renderPage = () => {
       const text = lines[page] || '';
       const isLast = page >= lines.length - 1;
-      AudioSystem.playTalk();
+      if (speaker.spriteKey) AudioSystem.playVoice(speaker.spriteKey);
+      else AudioSystem.playSign();
 
       const html = `
         <div class="dialogue-overlay" id="dialogue-backdrop">
           <div class="sprout-card dialogue-box interactive">
             <div class="dialogue-portrait">
-              <img src="${getPortraitUrl(speaker.spriteKey)}" alt="${speaker.name}" />
+              <img src="${speaker.image || getPortraitUrl(speaker.spriteKey)}" alt="${speaker.name}" />
             </div>
             <div class="dialogue-content">
               <div class="dialogue-speaker">

@@ -126,7 +126,7 @@ export const JournalUI = {
                         `
                             )
                             .join('')
-                        : '<p style="font-size:0.88em;opacity:0.8;">Talk to friendly locals and animals to gather seed clues!</p>'
+                        : '<p style="font-size:0.88em;opacity:0.8;">Talk to locals and animals or read signboards to gather seed clues!</p>'
                     }
                   </div>
                 </div>

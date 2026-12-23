@@ -1,6 +1,17 @@
 import Phaser from '../phaser.js';
 import { DEPTH } from '../config.js';
+import { getBed, getProp } from '../art/objectTextures.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
+
+// What has to be cleared off each kind of overgrown plot: [prop, scale]
+const OBSTACLES = {
+  grass: ['obj_grass_tuft', 0.85],
+  leaves: ['obj_fallen_leaves', 0.75],
+  dense_weeds: ['obj_bush', 0.7],
+  rock: ['obj_rock_small', 0.72],
+  boulder: ['obj_rock_large', 0.65],
+  hardpan: ['obj_rock_large', 0.65]
+};
 
 export class TreePlot extends Phaser.GameObjects.Container {
   constructor(scene, mission) {
@@ -8,19 +19,15 @@ export class TreePlot extends Phaser.GameObjects.Container {
     scene.add.existing(this);
     this.mission = mission;
 
-    // Tilled bed, drawn flat on the ground so Sprouty can stand on it
-    this.bed = scene.add.graphics({ x: mission.plotX, y: mission.plotY }).setDepth(DEPTH.FLAT);
-    this.bed.fillStyle(0xf3d6ae, 0.55).fillRoundedRect(-94, -50, 188, 104, 30);
-    this.bed.fillStyle(0xa0624e, 1).fillRoundedRect(-88, -44, 176, 92, 26);
-    this.bed.lineStyle(4, 0x7c4450, 0.6);
-    for (const fy of [-22, 2, 26]) this.bed.lineBetween(-68, fy, 68, fy);
+    // Tilled bed, flat on the ground so Sprouty can stand on it
+    this.bed = scene.add.image(mission.plotX, mission.plotY, getBed(scene.textures, mission.worldId, mission.index)).setDepth(DEPTH.FLAT);
 
-    // Base soil patch indicator
-    this.soilIcon = scene.add.image(0, 4, 'icon_soil').setDisplaySize(96, 60).setOrigin(0.5, 0.85);
-    this.add(this.soilIcon);
+    // Dug earth in the middle of the bed
+    this.soil = scene.add.image(0, 2, 'dug_soil');
+    this.add(this.soil);
 
     // Optional obstacle sprite (grass / leaves / rock / boulder / hardpan)
-    this.obstacleSprite = scene.add.image(0, 0, 'obj_grass_tuft').setOrigin(0.5, 0.92);
+    this.obstacleSprite = scene.add.image(0, 0, 'dug_soil');
     this.add(this.obstacleSprite);
 
     // Protective stone ring / stake accents
@@ -64,30 +71,13 @@ export class TreePlot extends Phaser.GameObjects.Container {
     const needsClear = this.mission.steps.includes('clear') && !steps.includes('clear');
     const needsTill = this.mission.steps.includes('till') && !steps.includes('till') && !needsClear;
 
-    if (needsClear) {
-      this.obstacleSprite.setVisible(true);
-      const obs = this.mission.obstacle;
-      if (obs === 'leaves') {
-        this.obstacleSprite.setTexture('obj_fallen_leaves').setScale(0.75);
-      } else if (obs === 'rock' || obs === 'boulder' || obs === 'hardpan') {
-        this.obstacleSprite
-          .setTexture(obs === 'rock' ? 'obj_rock_small' : 'obj_rock_large')
-          .setScale(obs === 'rock' ? 0.72 : 0.65);
-      } else if (obs === 'dense_weeds') {
-        this.obstacleSprite.setTexture('obj_bush').setScale(0.6);
-      } else {
-        this.obstacleSprite.setTexture('obj_grass_tuft').setScale(0.85);
-      }
-    } else if (needsTill) {
-      this.obstacleSprite.setVisible(true);
-      this.obstacleSprite.setTexture('obj_rock_small').setScale(0.55);
-    } else {
-      this.obstacleSprite.setVisible(false);
-    }
+    this.obstacleSprite.setVisible(needsClear || needsTill);
+    if (needsClear) this.showObstacle(...(OBSTACLES[this.mission.obstacle] || OBSTACLES.grass));
+    else if (needsTill) this.showObstacle('obj_rock_small', 0.55);
 
     // Soil dug vs untouched
     const isDug = steps.includes('dig');
-    this.soilIcon.setAlpha(isDug || prog.growthStage > 0 ? 1 : 0.55);
+    this.soil.setAlpha(isDug || prog.growthStage > 0 ? 1 : 0.35);
 
     // Stake / stone accents
     this.stakeAccent.setVisible(steps.includes('stake'));
@@ -119,6 +109,11 @@ export class TreePlot extends Phaser.GameObjects.Container {
     } else {
       this.treeSprite.setVisible(false);
     }
+  }
+
+  showObstacle(key, scale) {
+    const { texture, originX, originY } = getProp(this.scene.textures, key, this.mission.index);
+    this.obstacleSprite.setTexture(texture).setOrigin(originX, originY).setScale(scale);
   }
 
   setActiveHighlight(isActive) {

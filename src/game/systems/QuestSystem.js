@@ -5,7 +5,7 @@ import { getMissionsForWorld } from '../data/trees.js';
 import { buildMissionObjectives } from '../data/quests.js';
 
 export const QuestSystem = {
-  recordClue(mission, speakerName) {
+  recordClue(mission, speakerName, text = mission.clueText) {
     const prog = ProgressionSystem.getMissionProgress(mission.id);
     if (!prog.clueFound) {
       prog.clueFound = true;
@@ -14,7 +14,7 @@ export const QuestSystem = {
         SaveSystem.state.discoveredClues.push({
           missionId: mission.id,
           speakerName,
-          text: mission.clueText
+          text
         });
       }
       SaveSystem.save();

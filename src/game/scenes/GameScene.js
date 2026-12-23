@@ -1,5 +1,5 @@
 import Phaser from '../phaser.js';
-import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, CAMERA_ZOOM, DEPTH, getTrailY } from '../config.js';
+import { WORLD_WIDTH, WORLD_HEIGHT, SEA_MARGIN, CAMERA_ZOOM, DEPTH } from '../config.js';
 import { getWorldById } from '../data/worlds.js';
 import { getMissionsForWorld } from '../data/trees.js';
 import { getTheme } from '../art/palette.js';
@@ -9,6 +9,8 @@ import { NPC } from '../entities/NPC.js';
 import { Animal } from '../entities/Animals.js';
 import { TreePlot } from '../entities/Tree.js';
 import { Collectible, HiddenSeedSpot } from '../entities/Collectible.js';
+import { ClueSign, GuideSign } from '../entities/Signboard.js';
+import { GuideSystem } from '../systems/GuideSystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { ProgressionSystem } from '../systems/ProgressionSystem.js';
 import { InventorySystem } from '../systems/InventorySystem.js';
@@ -58,7 +60,7 @@ export class GameScene extends Phaser.Scene {
     this.buildWaterSources();
     this.buildEntities();
 
-    this.player = new Player(this, 190, getTrailY(190));
+    this.player = new Player(this, ...this.map.getStart());
     this.physics.add.collider(this.player, this.map.solids);
 
     this.cameras.main.startFollow(this.player, true, 0.12, 0.12, 0, 50);
@@ -116,6 +118,8 @@ export class GameScene extends Phaser.Scene {
     this.animals = this.worldData.animals.map((a) => new Animal(this, a));
     this.treePlots = this.missions.map((m) => new TreePlot(this, m));
     this.hiddenSeeds = this.missions.map((m) => new HiddenSeedSpot(this, m));
+    this.clueSigns = this.map.signSpots.map((s, i) => new ClueSign(this, s, i));
+    this.guideSigns = this.map.guideSpots.map((s, i) => new GuideSign(this, s, i));
     this.collectibles = this.worldData.collectibles.map((c) => new Collectible(this, c));
   }
 
@@ -218,6 +222,7 @@ export class GameScene extends Phaser.Scene {
         );
         if (owned[idx]) {
           InventorySystem.selectTool(owned[idx]);
+          AudioSystem.playSelectTool();
           this.refreshHUD(true);
         }
       }
@@ -273,13 +278,12 @@ export class GameScene extends Phaser.Scene {
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y - 20, c.x, c.y);
       if (dist < 58) {
         if (c.collect()) {
+          AudioSystem.playPickup(c.info.type);
           if (c.info.type === 'coin') {
             EconomySystem.addCoins(c.info.amount);
-            AudioSystem.playCoin();
             this.spawnFloatingText(c.x, c.y - 20, `+${c.info.amount} Coins`, '#f6c83d');
           } else {
             InventorySystem.addResource(c.info.type, c.info.amount);
-            AudioSystem.playCollect();
             this.spawnFloatingText(
               c.x,
               c.y - 20,
@@ -316,6 +320,10 @@ export class GameScene extends Phaser.Scene {
       plot.setActiveHighlight(active?.id === plot.mission.id);
     }
 
+    for (const sign of this.clueSigns) sign.refresh(active?.id === sign.mission.id && !activeProg.seedCollected);
+    const [target] = GuideSystem.getTargets(this.worldData);
+    for (const sign of this.guideSigns) sign.refresh(target);
+
     for (const spot of this.hiddenSeeds) {
       const dist = Phaser.Math.Distance.BetweenPoints(this.player, spot);
       spot.refreshState(dist < 170);
@@ -344,7 +352,8 @@ export class GameScene extends Phaser.Scene {
       ...this.treePlots.map((o) => ({ o, reach: 125, build: () => this.plotContext(o) })),
       ...this.waterNodes.map((o) => ({ o, reach: 190, build: () => this.waterContext(o) })),
       ...this.npcs.map((o) => ({ o, reach: 110, build: () => this.npcContext(o) })),
-      ...this.animals.map((o) => ({ o, reach: 105, build: () => this.animalContext(o) }))
+      ...this.animals.map((o) => ({ o, reach: 105, build: () => this.animalContext(o) })),
+      ...[...this.clueSigns.filter((s) => s.visible), ...this.guideSigns].map((o) => ({ o, reach: 130, build: () => this.signContext(o) }))
     ];
 
     // Compare relative to reach so a wide pond doesn't lose or win unfairly
@@ -369,7 +378,10 @@ export class GameScene extends Phaser.Scene {
         label: `${plot.mission.name} (Fully Grown ✓)`,
         icon: './assets/icons/Gameplay_Actions/Objective_Completed.svg',
         key: 'E',
-        onTrigger: () => UIManager.toast(`${plot.mission.name} is flourishing!`)
+        onTrigger: () => {
+          AudioSystem.playTreeRustle();
+          UIManager.toast(`${plot.mission.name} is flourishing!`);
+        }
       };
     }
     if (active && plot.mission.id === active.id) {
@@ -387,7 +399,10 @@ export class GameScene extends Phaser.Scene {
       label: `Grow ${active ? active.name : 'previous tree'} first (#${plot.mission.index})`,
       icon: './assets/icons/Navigation_Icons/Lock.svg',
       key: 'E',
-      onTrigger: () => UIManager.toast(`Complete #${active.index} ${active.name} before this plot!`)
+      onTrigger: () => {
+        AudioSystem.playError();
+        UIManager.toast(`Complete #${active.index} ${active.name} before this plot!`);
+      }
     };
   }
 
@@ -446,12 +461,25 @@ export class GameScene extends Phaser.Scene {
     };
   }
 
+  signContext(sign) {
+    return {
+      id: `sign_${sign.x}_${sign.y}`,
+      label: 'Read Signboard',
+      icon: './assets/icons/Gameplay_Actions/Clue.svg',
+      key: 'E',
+      onTrigger: () => {
+        this.player.faceTowards(sign);
+        DialogueUI.open({ ...GuideSystem.read(this.worldData, sign.mission), onClose: () => this.refreshHUD(true) });
+      }
+    };
+  }
+
   handleSeedDiscovery(mission) {
     const collected = QuestSystem.collectSeed(mission);
     if (!collected) return;
 
     this.player.playActionPose('interact', 400);
-    AudioSystem.playTreeGrow();
+    AudioSystem.playSeedFound();
     this.spawnSparkles(mission.seedLocation.x, mission.seedLocation.y - 20, 0x6fe0c8);
 
     Modals.showSeedDiscovery(mission, () => {
@@ -480,13 +508,7 @@ export class GameScene extends Phaser.Scene {
     this.player.faceTowards(plot);
     this.player.playActionPose(meta.pose, Math.round(450 * speedFactor));
 
-    if (res.step === 'dig' || res.step === 'till' || res.step === 'clear') {
-      AudioSystem.playDig();
-    } else if (res.step === 'water') {
-      AudioSystem.playWater();
-    } else {
-      AudioSystem.playPlant();
-    }
+    AudioSystem.playFarmStep(res.step);
 
     plot.refreshVisuals(true);
     this.spawnSparkles(plot.x, plot.y - 40, 0x9bd05f);

@@ -2,6 +2,7 @@ import { UIManager } from './UIManager.js';
 import { EQUIPMENT_CATALOG } from '../data/items.js';
 import { EconomySystem } from '../systems/EconomySystem.js';
 import { InventorySystem } from '../systems/InventorySystem.js';
+import { AudioSystem } from '../systems/AudioSystem.js';
 import { QuestSystem } from '../systems/QuestSystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 
@@ -169,6 +170,7 @@ export const HUD = {
       UIManager.bindClick(btn, () => {
         const toolId = btn.getAttribute('data-tool');
         InventorySystem.selectTool(toolId);
+        AudioSystem.playSelectTool();
         this.render(worldId, contextPrompt);
       });
     });

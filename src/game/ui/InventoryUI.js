@@ -114,6 +114,7 @@ export const InventoryUI = {
         root.querySelectorAll('.inv-equip-btn').forEach((b) => {
           UIManager.bindClick(b, () => {
             InventorySystem.selectTool(b.getAttribute('data-tool'));
+            AudioSystem.playSelectTool();
             onChanged?.();
             render();
           });
@@ -123,11 +124,12 @@ export const InventoryUI = {
           UIManager.bindClick(boostBtn, () => {
             const res = InventorySystem.activatePowerUp();
             if (res.ok) {
-              AudioSystem.playCollect();
+              AudioSystem.playPowerUp();
               UIManager.toast('Sprout Surge activated! Speed & action boost for 45s!');
               onChanged?.();
               render();
             } else {
+              AudioSystem.playError();
               UIManager.toast(res.reason);
             }
           });

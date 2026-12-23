@@ -1,67 +1,143 @@
-import { THEMES, mix } from './palette.js';
-import {
-  createRng, createCanvas, paintTree, paintClump, paintCottage, paintCliffs, paintTop, paintScrub, paintBoat,
-  paintSeaRock, rockPolygon, tracePolygon, paintDiorama
-} from './landscape.js';
+import { THEMES, alpha, mix } from './palette.js';
+import { PLUM, dab, fill, form, inside, line, organic, stone, tone, WARM, blades } from './brush.js';
+import { SPECIES_KEYS, floraProps, paintGrowth, paintSeed } from './flora.js';
+import { PICKUPS, builtProps } from './props.js';
+import { createRng, createCanvas, paintBoat, paintSeaRock, paintDiorama } from './landscape.js';
+import { TREE_MISSIONS } from '../data/trees.js';
 
-function paintPine(ctx, x, y, size, [light, dark], snow) {
-  ctx.fillStyle = '#6b5862';
-  ctx.fillRect(x - 5, y - 26, 10, 26);
-  for (let i = 0; i < 4; i++) {
-    const w = size * (0.3 - i * 0.055);
-    const base = y - 20 - i * size * 0.2;
-    const tip = base - size * 0.36;
-    for (const [side, color] of [[-1, snow ? mix(light, '#ffffff', 0.7) : light], [1, snow ? mix(dark, '#e4e9f2', 0.45) : dark]]) {
-      ctx.fillStyle = color;
-      tracePolygon(ctx, [[x, tip], [x + side * w, base], [x + side * w * 0.4, base + 7], [x, base + 10]]);
-      ctx.fill();
+const PROPS = { ...floraProps(THEMES), ...builtProps(THEMES) };
+
+function add(textures, key, width, height, paint) {
+  if (textures.exists(key)) return key;
+  const canvas = createCanvas(width, height);
+  paint(canvas.getContext('2d'), createRng(key), canvas);
+  textures.addCanvas(key, canvas);
+  return key;
+}
+
+/** How many different versions of a prop exist. */
+export const variantCount = (key) => PROPS[key].n;
+
+/** Paints version `variant` of a prop the first time it is needed. Its feet sit at (originX, originY). */
+export function getProp(textures, key, variant = 0) {
+  const { w, h, n, foot = 14, paint } = PROPS[key];
+  const v = variant % n;
+  const texture = add(textures, `${key}_${v}`, w, h, (ctx, rng) => {
+    ctx.translate(w / 2, h - foot);
+    paint(ctx, rng, v);
+  });
+  return { texture, originX: 0.5, originY: (h - foot) / h };
+}
+
+/** Uneven shadow shape, to be stretched and faded. */
+export const getShadow = (textures, variant) =>
+  add(textures, `shadow_${variant}`, 160, 64, (c, rng) => fill(c, PLUM, organic(rng, 80, 32, 68, 26, { wobble: 0.13, count: 11, step: 4 })));
+
+/** Soft bank of fog that fades out before its edges. The 'shade' kind is the shadow of a passing cloud. */
+export const getFog = (textures, worldId, variant, kind = 'fog') =>
+  add(textures, `${worldId}_${kind}_${variant}`, 512, 256, (c, rng) => {
+    const color = kind === 'shade' ? PLUM : mix(THEMES[worldId].seaMist, '#ffffff', 0.55);
+    for (let i = 0; i < 95; i++) {
+      const angle = rng.range(0, Math.PI * 2);
+      const reach = Math.sqrt(rng.next());
+      const r = rng.range(36, 84) * (1.15 - reach * 0.55);
+      // Squashed to half height, so billows lie flat
+      const x = 256 + Math.cos(angle) * reach * (250 - r * 1.5);
+      const y = 128 + Math.sin(angle) * reach * (124 - r * 0.8);
+      c.save();
+      c.translate(x, y);
+      c.scale(1.5, 0.8);
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, alpha(color, 0.3));
+      g.addColorStop(0.5, alpha(color, 0.13));
+      g.addColorStop(1, alpha(color, 0));
+      c.fillStyle = g;
+      c.fillRect(-r, -r, r * 2, r * 2);
+      c.restore();
     }
-  }
+  });
+
+/** Hand-dug bed: crooked furrows, clods, edging stones and weeds. */
+export function getBed(textures, worldId, variant) {
+  const theme = THEMES[worldId];
+  return add(textures, `bed_${worldId}_${variant}`, 236, 150, (c, rng) => {
+    c.translate(118, 75);
+    form(c, organic(rng, 0, 2, 103, 57, { wobble: 0.1, count: 13, step: 4 }), mix(theme.soil, theme.top, 0.5), mix(theme.soil, theme.scrub, 0.45));
+    const soil = organic(rng, 0, 1, 91, 47, { wobble: 0.09, count: 12, step: 4 });
+    form(c, soil, mix(theme.soil, WARM, 0.1), mix(theme.soil, PLUM, 0.24));
+    inside(c, soil, () => {
+      const tilt = rng.range(-0.1, 0.1);
+      for (let y = -46; y < 52; y += rng.range(13, 18)) {
+        const furrow = Array.from({ length: 8 }, (_, i) => [-98 + i * 28, y + (i - 3.5) * 28 * tilt + rng.range(-3, 3)]);
+        line(c, mix(theme.soil, PLUM, 0.5), 5.5, furrow);
+        line(c, mix(theme.soil, WARM, 0.27), 3, furrow.map(([a, b]) => [a, b + 5]));
+      }
+      for (let i = 0; i < 150; i++) {
+        const [x, y, r] = [rng.range(-92, 92), rng.range(-48, 50), rng.range(1, 4.4)];
+        dab(c, x + 1, y + 1.2, r, r * 0.7, mix(theme.soil, PLUM, 0.55));
+        dab(c, x, y, r, r * 0.65, tone(mix(theme.soil, WARM, 0.35), mix(theme.soil, PLUM, 0.3), rng.next()));
+      }
+      for (let i = 0; i < 9; i++) { const [x, y] = [rng.range(-80, 80), rng.range(-38, 40)]; line(c, '#e8c98c', 1.4, [[x, y], [x + rng.range(-9, 9), y + rng.range(-4, 4)]], false); }
+    });
+    // Edging: stones here, weeds there, gaps elsewhere
+    const rim = organic(rng, 0, 4, 98, 52, { wobble: 0.06, count: 12, step: 13 });
+    rim.sort((a, b) => a[1] - b[1]);
+    for (const [x, y] of rim) {
+      const k = rng.next();
+      if (k < 0.42) stone(c, x, y + 4, rng.range(5, 10), rng.range(6, 11), mix(theme.cliffLight, WARM, 0.2), rng, { snow: theme.ground === 'snow' });
+      else if (k < 0.75) blades(c, x, y + 4, rng.range(10, 19), 6, [theme.topLight, theme.scrub], rng, 0.8);
+    }
+  });
 }
-
-function paintRock(ctx, x, y, r, theme, rng, mossy) {
-  const points = rockPolygon(rng, x, y - r * 0.62, r, r * 0.32, 8);
-  paintCliffs(ctx, points, r * 0.42, theme, rng);
-  paintTop(ctx, points, mossy ? theme : { top: '#e6cfd4', topLight: '#f8e6e2' });
-  if (mossy) paintScrub(ctx, x - r * 0.3, y - r * 0.55, r * 0.3, theme.scrub, rng);
-}
-
-const { farmland, autumn_forest: autumn, enchanted_forest: enchanted, mountain_valley: mountain } = THEMES;
-
-// Scenery drawn in code in place of the outlined SVG versions
-const PAINTERS = {
-  obj_tree_round: [260, 250, (c, r) => paintTree(c, 130, 240, 230, farmland.foliage, r)],
-  obj_autumn_tree: [260, 250, (c, r) => paintTree(c, 130, 240, 230, autumn.foliage, r)],
-  obj_magic_tree: [260, 250, (c, r) => paintTree(c, 130, 240, 230, enchanted.foliage, r)],
-  obj_pine_tree: [200, 280, (c) => paintPine(c, 100, 272, 265, mountain.foliage, false)],
-  obj_pine_tree_snow: [200, 280, (c) => paintPine(c, 100, 272, 265, mountain.foliage, true)],
-  obj_bush: [200, 100, (c) => paintClump(c, [[60, 66, 27], [140, 66, 27], [100, 52, 36], [82, 74, 22], [118, 74, 22]], farmland.foliage)],
-  obj_barn: [260, 230, (c) => paintCottage(c, 158, 222, 150, farmland.roof)],
-  obj_cabin: [260, 210, (c) => paintCottage(c, 155, 202, 132, autumn.roof)],
-  obj_rock_large: [220, 130, (c, r) => paintRock(c, 110, 100, 92, farmland, r, false)],
-  obj_rock_mossy: [180, 110, (c, r) => paintRock(c, 90, 84, 74, farmland, r, true)],
-  obj_rock_small: [140, 90, (c, r) => paintRock(c, 70, 66, 50, farmland, r, false)]
-};
 
 export function createObjectTextures(textures) {
-  const add = (key, width, height, paint) => {
-    if (textures.exists(key)) return;
-    const canvas = createCanvas(width, height);
-    paint(canvas.getContext('2d'), createRng(key), canvas);
-    textures.addCanvas(key, canvas);
+  for (const [key, paint] of Object.entries(PICKUPS)) {
+    add(textures, key, 128, 128, (c, r) => { c.translate(64, 64); paint(c, r); });
+  }
+  add(textures, 'dug_soil', 110, 52, (c, r) => {
+    form(c, organic(r, 55, 27, 48, 20, { wobble: 0.1, step: 3 }), '#a8705a', '#5f3a48');
+    form(c, organic(r, 56, 24, 27, 9, { wobble: 0.12, step: 3 }), '#4a2f42', '#74465a');
+    for (let i = 0; i < 70; i++) {
+      const a = r.range(0, 6.28);
+      const d = r.range(0.6, 0.98);
+      dab(c, 55 + Math.cos(a) * d * 46, 27 + Math.sin(a) * d * 19, r.range(1.5, 4.5), r.range(1.2, 3), tone('#c98d70', '#6b4050', r.next()));
+    }
+  });
+  const urls = {};
+  const keep = (key, w, h, paint) => {
+    add(textures, key, w, h, paint);
+    urls[key] = textures.get(key).getSourceImage().toDataURL();
   };
-  for (const [key, [width, height, paint]] of Object.entries(PAINTERS)) add(key, width, height, paint);
+  for (const sp of SPECIES_KEYS) {
+    keep(`seed_${sp}`, 256, 256, (c, r) => paintSeed(c, sp, 128, 130, 106, r));
+    for (let stage = 1; stage <= 5; stage++) {
+      keep(`tree_${sp}_${stage}`, 256, 256, (c, r) => { c.translate(128, 226); paintGrowth(c, sp, stage, r); });
+    }
+  }
+  // Menus and the journal show the same trees as the world
+  for (const mission of TREE_MISSIONS) {
+    const sp = mission.species.toLowerCase();
+    mission.seedArt = urls[`seed_${sp}`];
+    mission.stageArts = [1, 2, 3, 4, 5].map((stage) => urls[`tree_${sp}_${stage}`]);
+  }
+
   for (const [id, theme] of Object.entries(THEMES)) {
-    add(`${id}_full`, 1280, 720, (c, r, canvas) => paintDiorama(canvas, id));
-    add(`${id}_boat`, 620, 150, (c, r) => paintBoat(c, 495, 95, 130, theme, r));
-    add(`${id}_sea_rock`, 150, 130, (c, r) => paintSeaRock(c, 75, 65, 42, theme, r));
-    add(`${id}_mist`, 480, 270, (c) => {
+    add(textures, `${id}_full`, 1280, 720, (c, r, canvas) => paintDiorama(canvas, id));
+    for (const v of [0, 1]) add(textures, `${id}_boat_${v}`, 620, 200, (c, r) => paintBoat(c, 495, 150, 130, theme, r, v === 1));
+    for (let v = 0; v < 6; v++) add(textures, `${id}_sea_rock_${v}`, 200, 200, (c, r) => paintSeaRock(c, 100, 150, 46, theme, r, v > 3));
+    add(textures, `${id}_mist`, 480, 270, (c) => {
       // Fog closing in around the edges of the view
       c.scale(480, 270);
       const g = c.createRadialGradient(0.5, 0.5, 0.4, 0.5, 0.5, 0.8);
       g.addColorStop(0, 'rgba(255,255,255,0)');
       g.addColorStop(1, mix(theme.seaMist, '#ffffff', 0.12));
       c.fillStyle = g;
+      c.fillRect(0, 0, 1, 1);
+      // The top of the view is furthest away, so it is haziest
+      const far = c.createLinearGradient(0, 0, 0, 0.42);
+      far.addColorStop(0, alpha(theme.seaMist, 0.6));
+      far.addColorStop(1, alpha(theme.seaMist, 0));
+      c.fillStyle = far;
       c.fillRect(0, 0, 1, 1);
     });
   }
