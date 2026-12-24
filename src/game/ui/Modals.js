@@ -1,4 +1,5 @@
 import { getRegionName } from '../config.js';
+import { getWorldById } from '../data/worlds.js';
 import { UIManager } from './UIManager.js';
 import { isTouchDevice } from '../device.js';
 import { Fullscreen } from './fullscreen.js';
@@ -86,7 +87,7 @@ export const Modals = {
         art: mission.seedArt,
         eyebrow: 'Seed found',
         title: mission.seedName,
-        text: `Plant it at the ${mission.name} plot, ${getRegionName(mission.plotX, mission.plotY)}.`,
+        text: `Plant it at the ${mission.name} plot, ${getRegionName(getWorldById(mission.worldId), mission.plotX, mission.plotY)}.`,
         button: 'Continue'
       },
       onDone
