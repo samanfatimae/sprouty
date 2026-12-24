@@ -1,6 +1,6 @@
 {
   "name": "sprouty",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Sprouty — A colourful 2D adventure, exploration, and farming game built with Phaser 3 and Vite.",
   "type": "module",
   "main": "electron/main.js",
